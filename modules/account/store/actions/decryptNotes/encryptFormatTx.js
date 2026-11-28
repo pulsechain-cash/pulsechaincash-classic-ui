@@ -153,7 +153,7 @@ async function getDeposit({ netId, event, service, instance }) {
       amount: instance.amount,
       isSpent: Boolean(isSpent),
       currency: instance.currency,
-      prefix: `tornado-${instance.currency}-${instance.amount}-${netId}`,
+      prefix: `pulsechaincash-${instance.currency}-${instance.amount}-${netId}`,
       ...deposit
     }
   ]

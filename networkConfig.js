@@ -82,7 +82,7 @@ export default {
       pulseheartbeat: {
         name: 'PulseHeartbeat',
         url: 'https://rpc.pulseheartbeat.com'
-      },
+      }
     },
     // the mainnet Echoer inherited at the PulseChain fork (deployed at block 11842486)
     echoContractAccount: '0x9B27DD5Bb15d42DC224FCD0B7caEbBe16161Df42',
@@ -125,7 +125,13 @@ export default {
     }),
     // { name, hostname (no protocol), weight }
     relayers: process.env.RELAYER_HOST
-      ? [{ name: 'pulsechaincash', hostname: process.env.RELAYER_HOST, weight: 1 }]
+      ? [
+          {
+            name: 'pulsechaincash',
+            hostname: process.env.RELAYER_HOST.replace(/^https?:\/\//, ''),
+            weight: 1
+          }
+        ]
       : [],
     pollInterval: 10,
     constants: {

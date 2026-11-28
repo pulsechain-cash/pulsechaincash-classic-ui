@@ -319,10 +319,11 @@ export default {
           this.depositTimestamp = null
 
           if (!this.hasErrorNote) {
-            const [tornadoPrefix, currency, amount, noteNetId, note] = this.withdrawNote.split('-')
-            if (tornadoPrefix !== 'tornado') {
+            const [notePrefix, currency, amount, noteNetId, note] = this.withdrawNote.split('-')
+            // old backups use 'tornado-', new notes 'pulsechaincash-'; parsers ignore this segment
+            if (!['tornado', 'pulsechaincash'].includes(notePrefix)) {
               this.$store.dispatch('loading/disable')
-              this.withdrawNote = `tornado-${currency}-${amount}-${noteNetId}-${note}`
+              this.withdrawNote = `pulsechaincash-${currency}-${amount}-${noteNetId}-${note}`
               return
             }
             this.getLogs(withdrawNote)

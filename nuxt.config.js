@@ -119,28 +119,28 @@ export default {
       }
     ],
     link: [
-      { rel: 'manifest', href: 'https://pulsechaincash.com/static/manifest.json' },
+      { rel: 'manifest', href: 'manifest.json' },
       {
         rel: 'shortcut icon',
         type: 'image/x-icon',
-        href: 'https://pulsechaincash.com/static/favicon/favicon.ico'
+        href: 'favicon/favicon.ico'
       },
       {
         rel: 'apple-touch-icon',
         sizes: '180x180',
-        href: 'https://pulsechaincash.com/static/favicon/apple-touch-icon.png'
+        href: 'favicon/apple-touch-icon.png'
       },
       {
         rel: 'icon',
         type: 'image/png',
         sizes: '32x32',
-        href: 'https://pulsechaincash.com/static/favicon/favicon-32x32.png'
+        href: 'favicon/favicon-32x32.png'
       },
       {
         rel: 'icon',
         type: 'image/png',
         sizes: '16x16',
-        href: 'https://pulsechaincash.com/static/favicon/favicon-16x16.png'
+        href: 'favicon/favicon-16x16.png'
       }
     ]
   },
