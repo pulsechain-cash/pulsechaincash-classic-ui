@@ -99,7 +99,7 @@ export default {
       {
         hid: 'og:image',
         property: 'og:image',
-        content: 'https://pulsechaincash.com/assets/og-banner.jpg'
+        content: 'https://pulsechaincash.com/static/tw.jpg'
       },
       {
         hid: 'twitter:card',
@@ -119,25 +119,29 @@ export default {
       }
     ],
     link: [
-      { rel: 'manifest', href: '/manifest.json' },
-      { rel: 'shortcut icon', type: 'image/x-icon', href: '/favicon/favicon.ico' },
+      { rel: 'manifest', href: 'https://pulsechaincash.com/static/manifest.json' },
+      {
+        rel: 'shortcut icon',
+        type: 'image/x-icon',
+        href: 'https://pulsechaincash.com/static/favicon/favicon.ico'
+      },
       {
         rel: 'apple-touch-icon',
         sizes: '180x180',
-        href: '/favicon/apple-touch-icon.png'
+        href: 'https://pulsechaincash.com/static/favicon/apple-touch-icon.png'
       },
       {
         rel: 'icon',
         type: 'image/png',
         sizes: '32x32',
-        href: '/favicon/favicon-32x32.png'
+        href: 'https://pulsechaincash.com/static/favicon/favicon-32x32.png'
       },
       {
         rel: 'icon',
         type: 'image/png',
         sizes: '16x16',
-        href: '/favicon/favicon-16x16.png'
-      },
+        href: 'https://pulsechaincash.com/static/favicon/favicon-16x16.png'
+      }
     ]
   },
   /*
@@ -228,6 +232,7 @@ export default {
           WC_PROJECT_ID: process.env.WC_PROJECT_ID,
           OLD_STORE_NAME: process.env.OLD_STORE_NAME,
           STORE_NAME: process.env.STORE_NAME,
+          APP_ENV,
           RELAYER_HOST,
           APP_VERSION,
           GRAPH_URL

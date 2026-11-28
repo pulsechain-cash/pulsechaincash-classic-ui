@@ -33,6 +33,15 @@ const deployment = {
       '100000': '0x1413d2Ae4D26764800C14656Fc8de2679830c676',
       '1000000': '0x43EEa8603f71094bd574b803a390484d384E8Ca4',
       '10000000': '0xD23421fEEDcc538E8dCCacfccD04C4e6727FC51D'
+    },
+    plsx: {
+      '10000000': '0xB18f55B8Ae3BC87103a567E61b00188C7A251d9E',
+      '100000000': '0x31FD8a14731E73B47D17b8a9b46615168494Fe2f'
+    },
+    pcock: {
+      '1000': '0xeEeB0aF9629c2DBC756915f867148FC5497c9DaC',
+      '10000': '0x61f0b6DF956b9411cC468595DFf4C434158D974F',
+      '100000': '0x00c301bAb2664e655De27f1bbC110095a0C7864C'
     }
   }
 }
@@ -100,6 +109,18 @@ export default {
         tokenAddress: '0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39',
         symbol: 'HEX',
         decimals: 8
+      },
+      plsx: {
+        instanceAddress: deployment.instances.plsx,
+        tokenAddress: '0x95B303987A60C71504D99Aa1b13B4DA07b0790ab',
+        symbol: 'PLSX',
+        decimals: 18
+      },
+      pcock: {
+        instanceAddress: deployment.instances.pcock,
+        tokenAddress: '0xc10A4Ed9b4042222d69ff0B374eddd47ed90fC1F',
+        symbol: 'PCOCK',
+        decimals: 18
       }
     }),
     // { name, hostname (no protocol), weight }

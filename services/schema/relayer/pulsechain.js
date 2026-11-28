@@ -23,7 +23,9 @@ const statusSchema = {
         pls: instanceSchema({ decimals: 18, isToken: false }),
         dai: instanceSchema({ symbol: 'pDAI', decimals: 18 }),
         usdc: instanceSchema({ symbol: 'USDC', decimals: 6 }),
-        hex: instanceSchema({ symbol: 'HEX', decimals: 8 })
+        hex: instanceSchema({ symbol: 'HEX', decimals: 8 }),
+        plsx: instanceSchema({ symbol: 'PLSX', decimals: 18 }),
+        pcock: instanceSchema({ symbol: 'PCOCK', decimals: 18 })
       },
       required: ['pls']
     },
