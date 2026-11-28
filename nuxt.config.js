@@ -232,7 +232,7 @@ export default {
           WC_PROJECT_ID: process.env.WC_PROJECT_ID,
           OLD_STORE_NAME: process.env.OLD_STORE_NAME,
           STORE_NAME: process.env.STORE_NAME,
-          APP_ENV,
+          APP_ENV: process.env.APP_ENV,
           RELAYER_HOST,
           APP_VERSION,
           GRAPH_URL
