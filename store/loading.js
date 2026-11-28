@@ -31,11 +31,9 @@ export const actions = {
   disable({ commit }) {
     commit('DISABLE')
   },
-  showConfirmLoader({ dispatch, rootState }) {
+  showConfirmLoader({ dispatch }) {
     dispatch('changeText', {
-      message: this.app.i18n.t('pleaseConfirmTransactionInWallet', {
-        wallet: rootState.metamask.walletName
-      }),
+      message: this.app.i18n.t('pleaseConfirmTransactionInWallet'),
       type: 'approve'
     })
   }

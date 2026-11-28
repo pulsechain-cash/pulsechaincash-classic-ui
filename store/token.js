@@ -168,6 +168,7 @@ export const actions = {
           from: ethAccount
         })
 
+      let isMined = false
       const callParams = {
         method: 'eth_sendTransaction',
         params: {
@@ -177,12 +178,20 @@ export const actions = {
         },
         watcherParams: {
           title: 'approve',
-          successTitle: 'approved'
+          successTitle: 'approved',
+          onSuccess: () => {
+            isMined = true
+          }
         },
         isSaving: false
       }
 
       await dispatch('metamask/sendTransaction', callParams, { root: true })
+
+      // sendTransaction resolves even when the tx reverts on-chain
+      if (!isMined) {
+        throw new Error(this.app.i18n.t('transactionFailed'))
+      }
     } catch (e) {
       console.error('approve action', e)
       throw new Error(e.message)

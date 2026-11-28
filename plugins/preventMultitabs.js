@@ -1,4 +1,6 @@
 /* eslint-disable no-console */
+import { getAppUrl } from '@/utils/appUrl'
+
 export default ({ store, isHMR, app }, inject) => {
   inject('preventMultitabs', main)
 }
@@ -22,10 +24,11 @@ function main(store) {
       console.log('There is another tab that already opened. We will close this one')
       window.multipleTabsDetected = true
       window.onbeforeunload = null
+      const appUrl = getAppUrl()
       window.alert(
-        'Multiple tabs opened. Your page will be closed. Please only use single instance of https://tornado.cash'
+        `Multiple tabs opened. Your page will be closed. Please only use single instance of ${appUrl}`
       )
-      window.location = 'https://twitter.com/tornadocash'
+      window.location = appUrl
     }
   }
 

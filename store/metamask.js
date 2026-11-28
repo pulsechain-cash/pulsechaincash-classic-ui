@@ -5,15 +5,13 @@ import { SnackbarProgrammatic as Snackbar, DialogProgrammatic as Dialog } from '
 
 import { PROVIDERS } from '@/constants'
 import networkConfig from '@/networkConfig'
-import { walletConnectConnector } from '@/services'
-
-import SanctionsListAbi from '@/abis/SanctionsList.abi'
+import { walletConnectConnector, resetWalletConnect } from '@/services'
 
 const { toChecksumAddress } = require('web3-utils')
 
 const state = () => {
   return {
-    netId: 1,
+    netId: 369,
     walletName: '',
     ethBalance: '0',
     ethAccount: null,
@@ -52,12 +50,12 @@ const getters = {
   },
   networkConfig(state) {
     const conf = networkConfig[`netId${state.netId}`]
-    return conf || networkConfig.netId1
+    return conf || networkConfig.netId369
   },
   getEthereumProvider: (state, getters) => (netId) => {
     switch (state.providerName) {
       case 'walletConnect':
-        return walletConnectConnector(netId || getters.netId)
+        return walletConnectConnector()
       case 'metamask':
       case 'trustwallet':
       case 'imtoken':
@@ -115,8 +113,6 @@ const mutations = {
 const actions = {
   async initialize({ dispatch, commit, getters, rootState, rootGetters }, payload) {
     await dispatch('askPermission', payload)
-
-    dispatch('governance/gov/checkActiveProposals', {}, { root: true })
   },
   onSetInitializeData({ commit, dispatch, state }, isMismatch) {
     if (isMismatch) {
@@ -276,9 +272,10 @@ const actions = {
     if (getters.isWalletConnect) {
       const mobileProvider = this.$provider.provider
 
-      if (typeof mobileProvider.close === 'function') {
-        mobileProvider.close()
+      if (mobileProvider?.session && typeof mobileProvider.disconnect === 'function') {
+        mobileProvider.disconnect().catch((err) => console.warn('WalletConnect disconnect', err.message))
       }
+      resetWalletConnect()
     }
     commit('IDENTIFY', null)
     dispatch('clearProvider')
@@ -328,20 +325,6 @@ const actions = {
       }
     } catch (err) {
       console.error('networkChangeHandler', err.message)
-    }
-  },
-  async checkIsSanctioned({ rootGetters }, { address }) {
-    const ethProvider = rootGetters['relayer/ethProvider']
-    const contract = new ethProvider.eth.Contract(
-      SanctionsListAbi,
-      '0x40C57923924B5c5c5455c48D93317139ADDaC8fb'
-    )
-
-    const isSanctioned = await contract.methods.isSanctioned(address).call()
-
-    if (isSanctioned) {
-      window.onbeforeunload = null
-      window.location = 'https://twitter.com/TornadoCash/status/1514904975037669386'
     }
   },
   async onNetworkChanged({ state, getters, commit, dispatch }, { netId }) {
@@ -424,11 +407,20 @@ const actions = {
         throw new Error('lockedMetamask')
       }
 
-      await dispatch('checkIsSanctioned', { address })
-
       commit('IDENTIFY', address)
 
-      const netId = await dispatch('checkNetworkVersion')
+      let netId = await dispatch('checkNetworkVersion')
+
+      // App is PulseChain-only: ask the wallet to switch instead of rejecting the connection
+      if (!networkConfig[`netId${netId}`] && !getters.isWalletConnect) {
+        const targetNetId = networkConfig[`netId${chosenNetId}`] ? chosenNetId : state.netId
+        try {
+          await dispatch('switchNetwork', { netId: targetNetId })
+          netId = await dispatch('checkNetworkVersion')
+        } catch (err) {
+          console.warn('switchNetwork on connect', err.message)
+        }
+      }
 
       await dispatch('onNetworkChanged', { netId })
       commit('SET_INITIALIZED', true)
@@ -439,8 +431,9 @@ const actions = {
       await dispatch('updateAccountBalance', address)
 
       if (getters.isWalletConnect) {
-        if (provider.wc.peerMeta) {
-          commit('SET_WALLET_NAME', provider.wc.peerMeta.name)
+        const peerName = provider.session?.peer?.metadata?.name
+        if (peerName) {
+          commit('SET_WALLET_NAME', peerName)
         }
       }
 
@@ -463,8 +456,8 @@ const actions = {
       if (providerName === 'walletConnect') {
         const mobileProvider = this.$provider.provider
 
-        if (typeof mobileProvider.disconnect === 'function') {
-          mobileProvider.disconnect()
+        if (mobileProvider?.session && typeof mobileProvider.disconnect === 'function') {
+          await mobileProvider.disconnect().catch((e) => console.warn('WalletConnect disconnect', e.message))
         }
         await dispatch('onLogOut')
       }
@@ -475,9 +468,9 @@ const actions = {
     const { enabled } = rootState.loading
 
     try {
-      provider.wc.on('disconnect', (error, payload) => {
+      provider.on('disconnect', (payload) => {
         if (state.isReconnecting) {
-          console.warn('Provider reconnect payload', { payload, error, isReconnecting: state.isReconnecting })
+          console.warn('Provider reconnect payload', { payload, isReconnecting: state.isReconnecting })
 
           if (enabled) {
             dispatch('loading/disable', {}, { root: true })
@@ -493,7 +486,6 @@ const actions = {
         if (isPrevConnection) {
           console.warn('Provider disconnect payload', {
             payload,
-            error,
             isReconnecting: state.isReconnecting
           })
 
@@ -516,7 +508,7 @@ const actions = {
       })
     } catch (err) {
       // This error indicates that the chain has not been added to MetaMask.
-      if (err.message.includes('wallet_addEthereumChain')) {
+      if (/wallet_addEthereumChain|Unrecognized chain|4902/i.test(err.message)) {
         return dispatch('addNetwork', { netId })
       }
 
@@ -525,71 +517,16 @@ const actions = {
   },
   async addNetwork(_, { netId }) {
     const METAMASK_LIST = {
-      56: {
-        chainId: '0x38',
-        chainName: 'Binance Smart Chain Mainnet',
-        rpcUrls: ['https://bsc-dataseed1.ninicoin.io'],
+      369: {
+        chainId: '0x171',
+        chainName: 'PulseChain',
+        rpcUrls: Object.values(networkConfig.netId369.rpcUrls).map(({ url }) => url),
         nativeCurrency: {
-          name: 'Binance Chain Native Token',
-          symbol: 'BNB',
+          name: 'Pulse',
+          symbol: 'PLS',
           decimals: 18
         },
-        blockExplorerUrls: ['https://bscscan.com']
-      },
-      10: {
-        chainId: '0xa',
-        chainName: 'Optimism',
-        rpcUrls: ['https://mainnet.optimism.io/'],
-        nativeCurrency: {
-          name: 'Ether',
-          symbol: 'ETH',
-          decimals: 18
-        },
-        blockExplorerUrls: ['https://optimistic.etherscan.io']
-      },
-      100: {
-        chainId: '0x64',
-        chainName: 'Gnosis',
-        rpcUrls: ['https://rpc.gnosischain.com'],
-        nativeCurrency: {
-          name: 'xDAI',
-          symbol: 'xDAI',
-          decimals: 18
-        },
-        blockExplorerUrls: ['https://blockscout.com/xdai/mainnet']
-      },
-      137: {
-        chainId: '0x89',
-        chainName: 'Polygon Mainnet',
-        rpcUrls: ['https://rpc-mainnet.maticvigil.com'],
-        nativeCurrency: {
-          name: 'MATIC',
-          symbol: 'MATIC',
-          decimals: 18
-        },
-        blockExplorerUrls: ['https://polygonscan.com']
-      },
-      42161: {
-        chainId: '0xA4B1',
-        chainName: 'Arbitrum One',
-        rpcUrls: ['https://arb1.arbitrum.io/rpc'],
-        nativeCurrency: {
-          name: 'Ether',
-          symbol: 'ETH',
-          decimals: 18
-        },
-        blockExplorerUrls: ['https://arbiscan.io']
-      },
-      43114: {
-        chainId: '0xA86A',
-        chainName: 'Avalanche C-Chain',
-        rpcUrls: ['https://api.avax.network/ext/bc/C/rpc'],
-        nativeCurrency: {
-          name: 'Avalanche',
-          symbol: 'AVAX',
-          decimals: 18
-        },
-        blockExplorerUrls: ['https://snowtrace.io']
+        blockExplorerUrls: ['https://ipfs.scan.pulsechain.com']
       }
     }
 

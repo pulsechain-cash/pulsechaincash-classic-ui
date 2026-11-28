@@ -25,11 +25,13 @@ export default {
     ...mapState('token', ['balance']),
     ...mapGetters('token', ['toDecimals']),
     ...mapState('metamask', ['ethBalance']),
-    ...mapGetters('metamask', ['nativeCurrency']),
+    ...mapGetters('metamask', ['nativeCurrency', 'networkConfig']),
     ...mapGetters('application', ['selectedCurrency']),
     currentBalance() {
-      const balance = this.selectedInstance.currency === this.nativeCurrency ? this.ethBalance : this.balance
-      return this.toDecimals(balance, null, 6)
+      const { currency } = this.selectedInstance
+      const balance = currency === this.nativeCurrency ? this.ethBalance : this.balance
+      const { decimals } = this.networkConfig.tokens[currency]
+      return this.toDecimals(balance, decimals, 6)
     }
   },
   methods: {

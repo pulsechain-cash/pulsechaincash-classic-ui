@@ -68,6 +68,23 @@
       &:after {
         line-height: 1.5;
       }
+
+      // Values sit at the right edge, so a centered top tooltip overflows the viewport
+      @include mobile {
+        &.is-top {
+          .tooltip-content {
+            left: auto;
+            right: 0;
+            transform: none;
+
+            &::before {
+              left: auto;
+              right: 1rem;
+              transform: none;
+            }
+          }
+        }
+      }
     }
 
     + .withdraw-data-item {

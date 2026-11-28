@@ -26,19 +26,6 @@ export const GET_WITHDRAWALS = `
   }
 `
 
-export const GET_REGISTERED = `
-  query getDeposits($first: Int, $fromBlock: Int) {
-      relayers(first: $first, where: {
-        blockRegistration_gte: $fromBlock
-      }) {
-       address
-       ensName
-       ensHash
-       blockRegistration
-    }
-  }
-`
-
 export const GET_DEPOSITS = `
   query getDeposits($currency: String!, $amount: String!, $first: Int, $fromBlock: Int) {
     deposits(first: $first, orderBy: index, orderDirection: asc, where: { 

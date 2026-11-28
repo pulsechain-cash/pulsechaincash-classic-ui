@@ -8,17 +8,10 @@ import ABI from '../abis/TornadoProxy.abi.json'
 import { getPastEvents, loadCachedEvents } from './helpers'
 
 const EVENTS_PATH = './static/events/'
-const enabledChains = ['1', '5', '56']
+const enabledChains = ['369']
 
 async function saveEncryptedNote(netId) {
-  const {
-    constants,
-    'tornado-proxy.contract.tornadocash.eth': tornadoProxy,
-    'tornado-router.contract.tornadocash.eth': tornadoRouter,
-    'tornado-proxy-light.contract.tornadocash.eth': lightProxy
-  } = networkConfig[`netId${netId}`]
-
-  const contractAddress = tornadoRouter || tornadoProxy || lightProxy
+  const { constants, routerContract: contractAddress } = networkConfig[`netId${netId}`]
 
   let encryptedEvents = []
   const name = `encrypted_notes_${netId}.json`

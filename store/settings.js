@@ -19,7 +19,6 @@ export const state = () => {
   return {
     ...rpcData,
     isActiveNotification: {
-      first: true,
       second: true,
       third: true
     }

@@ -1,7 +1,7 @@
 import { openDB, deleteDB } from 'idb'
 
 import networkConfig from '@/networkConfig'
-import { INDEX_DB_ERROR } from '@/constants'
+import { INDEX_DB_ERROR, NETWORKS_WITH_TREE_CACHE } from '@/constants'
 
 // TODO method for migration, remove indexed
 class IndexedDB {
@@ -253,16 +253,9 @@ export default async (ctx, inject) => {
 
     const stores = [...defaultState]
 
-    if (netId === 1) {
-      stores.push({
-        name: 'register_events',
-        keyPath: 'ensName'
-      })
-    }
-
     Object.keys(tokens).forEach((token) => {
       Object.keys(tokens[token].instanceAddress).forEach((amount) => {
-        if (nativeCurrency === token && netId === 1) {
+        if (nativeCurrency === token && NETWORKS_WITH_TREE_CACHE.includes(netId)) {
           stores.push({
             name: `stringify_bloom_${token}_${amount}`,
             keyPath: 'hashBloom'

@@ -4,7 +4,12 @@ import { graph } from '@/services'
 import { download } from '@/store/snark'
 import networkConfig from '@/networkConfig'
 import InstanceABI from '@/abis/Instance.abi.json'
-import { CONTRACT_INSTANCES, eventsType } from '@/constants'
+import {
+  CONTRACT_INSTANCES,
+  BLOCK_RANGE_PER_REQUEST,
+  NETWORKS_WITH_EVENTS_CACHE,
+  eventsType
+} from '@/constants'
 import { sleep, formatEvents, capitalizeFirstLetter } from '@/utils'
 
 class EventService {
@@ -21,7 +26,7 @@ class EventService {
     this.contract = this.getContract({ netId, amount, currency })
 
     this.isNative = nativeCurrency === this.currency
-    this.hasCache = this.isNative && (Number(this.netId) === 1 || Number(this.netId) === 56)
+    this.hasCache = this.isNative && NETWORKS_WITH_EVENTS_CACHE.includes(Number(this.netId))
   }
 
   getInstanceName(type) {
@@ -161,12 +166,12 @@ class EventService {
     const { deployedBlock } = networkConfig[`netId${this.netId}`]
     const savedEvents = await this.getEvents(eventsType.DEPOSIT)
 
-    if (savedEvents.events.length) {
+    if (savedEvents?.events.length) {
       const { events } = await this.updateEvents(eventsType.DEPOSIT, savedEvents)
       return events
     }
 
-    const blockRange = 4950
+    const blockRange = BLOCK_RANGE_PER_REQUEST
     const fromBlock = deployedBlock
     const { blockDifference, currentBlockNumber } = await this.getBlocksDiff({ fromBlock })
 
@@ -265,7 +270,7 @@ class EventService {
 
   async getBatchEventsFromRpc({ fromBlock, type }) {
     try {
-      const blockRange = 4950
+      const blockRange = BLOCK_RANGE_PER_REQUEST
       const { blockDifference, currentBlockNumber } = await this.getBlocksDiff({ fromBlock })
 
       let numberParts = blockDifference === 0 ? 1 : Math.ceil(blockDifference / blockRange)
@@ -308,16 +313,8 @@ class EventService {
 
   async getEventsFromRpc({ fromBlock, type }) {
     try {
-      let events
-
-      if (Number(this.netId) === 56) {
-        const rpcEvents = await this.getBatchEventsFromRpc({ fromBlock, type })
-        events = rpcEvents?.events || []
-      } else {
-        const rpcEvents = await this.getEventsPartFromRpc({ fromBlock, toBlock: 'latest', type })
-        events = rpcEvents?.events || []
-      }
-      return events
+      const rpcEvents = await this.getBatchEventsFromRpc({ fromBlock, type })
+      return rpcEvents?.events || []
     } catch (err) {
       return []
     }
@@ -327,7 +324,7 @@ class EventService {
     try {
       // ToDo think about undefined
       const graphEvents = await this.getEventsFromGraph({ fromBlock, methodName: graphMethod })
-      const lastSyncBlock = fromBlock > graphEvents?.lastBlock ? fromBlock : graphEvents?.lastBlock
+      const lastSyncBlock = graphEvents?.lastBlock > fromBlock ? graphEvents.lastBlock : fromBlock
       const rpcEvents = await this.getEventsFromRpc({ fromBlock: lastSyncBlock, type })
 
       const allEvents = [].concat(graphEvents?.events || [], rpcEvents || [])

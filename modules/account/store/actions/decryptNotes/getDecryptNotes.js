@@ -12,17 +12,17 @@ export async function decryptNotes({ commit, dispatch }) {
 
     const { transactions, statistic, unSpent } = await dispatch('_encryptFormatTx', { events, privateKey })
 
-    const checkedTxs = await dispatch('_checkCurrentTx', transactions)
-
-    checkedTxs.forEach((tx) => {
-      commit('txHashKeeper/SAVE_TX_HASH', tx, { root: true })
+    transactions.forEach((tx) => {
+      commit('txHashKeeper/UPSERT_RESTORED_TX', tx, { root: true })
     })
+
+    await dispatch('txHashKeeper/syncSpentStatus', {}, { root: true })
 
     dispatch('createMutation', { type: 'SET_STATISTIC', payload: { statistic } })
 
     return {
       unSpent,
-      spent: checkedTxs.length ? checkedTxs.length - unSpent : 0,
+      spent: transactions.length - unSpent,
       all: events.length ? events.length - 1 : 0
     }
   } catch (err) {

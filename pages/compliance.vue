@@ -1,7 +1,7 @@
 <template>
   <div class="compliance">
     <h1 class="title is-size-1 is-size-2-mobile is-spaced">
-      Tornado.cash <span class="not-print">{{ $t('complianceTool') }}</span>
+      Pulsechain Cash <span class="not-print">{{ $t('complianceTool') }}</span>
       <span class="print">{{ $t('complianceReport') }}</span>
     </h1>
     <p class="p is-size-6">
@@ -39,7 +39,7 @@
               {{ $t('deposit') }}
               <span>{{
                 txDepositInfo.amount
-                  ? `${$n(txDepositInfo.amount)} ${getSymbol(txDepositInfo.currency)}`
+                  ? `${formatAmount(txDepositInfo.amount)} ${getSymbol(txDepositInfo.currency)}`
                   : '-'
               }}</span>
             </h3>
@@ -116,7 +116,7 @@
               {{ $t('withdrawal') }}
               <span>{{
                 txWithdrawalInfo.amount
-                  ? `${$n(txWithdrawalInfo.amount)} ${getSymbol(txDepositInfo.currency)}`
+                  ? `${formatAmount(txWithdrawalInfo.amount)} ${getSymbol(txDepositInfo.currency)}`
                   : '-'
               }}</span>
             </h3>
@@ -137,7 +137,9 @@
               }}
               <span class="fee">{{
                 txWithdrawalInfo.fee
-                  ? `${$t('relayerFee')} ${$n(txWithdrawalInfo.fee)} ${getSymbol(txDepositInfo.currency)}`
+                  ? `${$t('relayerFee')} ${formatAmount(txWithdrawalInfo.fee)} ${getSymbol(
+                      txDepositInfo.currency
+                    )}`
                   : $t('relayerFee')
               }}</span>
             </div>
@@ -218,6 +220,7 @@
     <div class="print print-p">
       <i18n path="compliancePrintWarning">
         <template v-slot:newline><br /></template>
+        <template v-slot:complianceUrl>{{ complianceUrl }}</template>
       </i18n>
     </div>
   </div>
@@ -229,7 +232,7 @@ import Web3 from 'web3'
 import { mapGetters } from 'vuex'
 
 import networkConfig from '@/networkConfig'
-import { parseNote, hashRender } from '@/utils'
+import { parseNote, hashRender, formatAmount } from '@/utils'
 import Verified from '@/components/icons/Verified'
 
 const { isHexStrict } = require('web3-utils')
@@ -265,6 +268,10 @@ export default {
     ...mapGetters('settings', ['currentRpc']),
     ...mapGetters('metamask', ['netId']),
     ...mapGetters('token', ['getSymbol']),
+    complianceUrl() {
+      const { href } = this.$router.resolve({ name: 'compliance' })
+      return process.client ? new URL(href, window.location.href).href : href
+    },
     config() {
       return networkConfig[`netId${this.netId}`]
     },
@@ -358,6 +365,7 @@ export default {
     }
   },
   methods: {
+    formatAmount,
     getTransactionReceipt(txHash) {
       return this.getEthInstance.getTransactionReceipt(txHash)
     },
@@ -396,13 +404,13 @@ export default {
       const endFirstColumnX = splitColumnSize + padding
       const startSecondColumnX = splitColumnSize + padding * 2
 
-      const depositAmount = `${this.$n(this.txDepositInfo.amount)} ${this.getSymbol(
+      const depositAmount = `${formatAmount(this.txDepositInfo.amount)} ${this.getSymbol(
         this.txDepositInfo.currency
       )}`
-      const withdrawalAmount = `${this.$n(this.txWithdrawalInfo.amount)} ${this.getSymbol(
+      const withdrawalAmount = `${formatAmount(this.txWithdrawalInfo.amount)} ${this.getSymbol(
         this.txDepositInfo.currency
       )}`
-      const fee = `${this.$t('relayerFee', 'en')} ${this.$n(this.txWithdrawalInfo.fee)} ${this.getSymbol(
+      const fee = `${this.$t('relayerFee', 'en')} ${formatAmount(this.txWithdrawalInfo.fee)} ${this.getSymbol(
         this.txDepositInfo.currency
       )}`
 
@@ -427,7 +435,7 @@ export default {
       const nullifier = doc.splitTextToSize(this.txWithdrawalInfo.nullifier, splitColumnSize)
       const note = doc.splitTextToSize(this.withdrawNote, splitLineSize)
       const complianceWarning = doc.splitTextToSize(
-        this.$t('compliancePrintWarning', 'en', { newline: '\n' }),
+        this.$t('compliancePrintWarning', 'en', { newline: '\n', complianceUrl: this.complianceUrl }),
         splitLineSize
       )
 
@@ -485,8 +493,10 @@ export default {
       doc.text(commitment, padding, 147)
       doc.text(nullifier, startSecondColumnX, 147)
 
-      doc.setFontSize(20).text('Tornado.cash', padding, 40)
-      doc.setFontStyle('normal').text(this.$t('complianceReport', 'en'), 65, 40)
+      const brand = 'Pulsechain Cash '
+      doc.setFontSize(20).text(brand, padding, 40)
+      const reportTitleX = padding + doc.getTextWidth(brand)
+      doc.setFontStyle('normal').text(this.$t('complianceReport', 'en'), reportTitleX, 40)
 
       doc.setFontSize(8).text(this.$t('verified', 'en'), padding, 81)
       doc.text(this.$t('verified', 'en'), startSecondColumnX, 81)
@@ -501,7 +511,7 @@ export default {
       const logo = require('@/assets/img/tornado_black.png')
       const imgLogo = new Image()
       imgLogo.src = logo
-      doc.addImage(imgLogo, 'PNG', padding, padding, 42.8625, 11.1125)
+      doc.addImage(imgLogo, 'PNG', padding, padding, 53.9508, 11.1125)
 
       const markSize = 23.8125
       const mark = require('@/assets/img/tornado_mark.png')
@@ -509,7 +519,7 @@ export default {
       imgMark.src = mark
       doc.addImage(imgMark, 'PNG', endX - markSize, 160, markSize, markSize)
 
-      doc.save(`tornadocash-compliance-${this.txDepositInfo.currency}-${this.txDepositInfo.amount}.pdf`)
+      doc.save(`pulsechain-cash-compliance-${this.txDepositInfo.currency}-${this.txDepositInfo.amount}.pdf`)
     },
     resetState() {
       this.loaded = false

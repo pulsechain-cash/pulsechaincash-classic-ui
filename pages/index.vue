@@ -1,19 +1,6 @@
 <template>
   <div>
     <b-notification
-      v-if="netId === 56"
-      :active="isActiveNotification.binanceInternal"
-      class="main-notification"
-      type="is-warning"
-      icon-pack="icon"
-      has-icon
-      :aria-close-label="$t('closeNotification')"
-      @close="disableNotification({ key: 'binanceInternal' })"
-    >
-      <i18n path="binanceInternalTxsNotification" />
-    </b-notification>
-
-    <b-notification
       :active="isActiveNotification.third"
       class="main-notification"
       type="is-warning"
@@ -24,53 +11,7 @@
     >
       <i18n path="trustBanner.trustLess">
         <template v-slot:link>
-          <a href="https://tornado.cash/">{{ $t('trustBanner.link') }}</a>
-        </template>
-      </i18n>
-    </b-notification>
-
-    <b-notification
-      :active="isActiveNotification.first"
-      class="main-notification"
-      type="is-info"
-      icon-pack="icon"
-      has-icon
-      :aria-close-label="$t('closeNotification')"
-      @close="disableNotification({ key: 'first' })"
-    >
-      <i18n path="indexNotification">
-        <template v-slot:link>
-          <a
-            href="https://twitter.com/TornadoCash/status/1204745639759884289"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ $t('indexNotificationLinkText') }}</a
-          >
-        </template>
-      </i18n>
-    </b-notification>
-
-    <b-notification
-      v-if="isEthLink"
-      :active="isActiveNotification.ethLink"
-      class="main-notification"
-      type="is-warning"
-      icon-pack="icon"
-      has-icon
-      :aria-close-label="$t('closeNotification')"
-      @close="disableNotification({ key: 'ethLink' })"
-    >
-      <i18n path="ethLinkBanner.notification">
-        <template v-slot:issue>
-          <a
-            href="https://discuss.ens.domains/t/eth-link-expiry/13899"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ $t('ethLinkBanner.issue') }}</a
-          >
-        </template>
-        <template v-slot:alternative>
-          <a href="https://tornado.cash/">{{ $t('ethLinkBanner.alternative') }}</a>
+          <a :href="appUrl">{{ $t('trustBanner.link') }}</a>
         </template>
       </i18n>
     </b-notification>
@@ -90,6 +31,7 @@
 <script>
 /* eslint-disable no-console */
 import { mapState, mapGetters, mapActions } from 'vuex'
+import { getAppUrl } from '@/utils/appUrl'
 
 import Txs from '@/components/Txs'
 import Deposit from '@/components/Deposit'
@@ -107,14 +49,16 @@ export default {
   data() {
     return {
       activeTab: 0,
-      isActive: false,
-      isEthLink: window.location.host === 'tornadocash.eth.link'
+      isActive: false
     }
   },
   computed: {
     ...mapState('application', ['selectedInstance']),
     ...mapState('settings', ['isActiveNotification']),
-    ...mapGetters('metamask', ['netId'])
+    ...mapGetters('metamask', ['netId']),
+    appUrl() {
+      return getAppUrl()
+    }
   },
   watch: {
     netId() {

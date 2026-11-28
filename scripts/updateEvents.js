@@ -9,13 +9,17 @@ import { loadCachedEvents, getPastEvents } from './helpers'
 
 const EVENTS_PATH = './static/events/'
 const EVENTS = ['Deposit', 'Withdrawal']
-const enabledChains = ['1', '56', '5']
+const enabledChains = ['369']
 
 async function main(type, netId) {
   const { tokens, nativeCurrency, deployedBlock } = networkConfig[`netId${netId}`]
   const CONTRACTS = tokens[nativeCurrency].instanceAddress
 
   for (const [instance, _contract] of Object.entries(CONTRACTS)) {
+    if (!_contract) {
+      continue
+    }
+
     const cachedEvents = await loadCachedEvents({
       name: `${type.toLowerCase()}s_${nativeCurrency}_${instance}.json`,
       directory: EVENTS_PATH,

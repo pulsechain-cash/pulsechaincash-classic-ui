@@ -1,5 +1,6 @@
 import { graph } from '@/services'
 import networkConfig from '@/networkConfig'
+import { BLOCK_RANGE_PER_REQUEST } from '@/constants'
 
 function createMutation({ commit, rootState }, { type, payload }) {
   const { netId } = rootState.metamask
@@ -27,20 +28,16 @@ async function getEventsFromBlockPart({ echoContract, address, currentBlockNumbe
       fromBlock = lastSyncBlock
     }
 
-    const blockDifference = Math.ceil(currentBlockNumber - lastSyncBlock)
+    const blockDifference = Math.ceil(currentBlockNumber - fromBlock)
 
-    let blockRange = blockDifference
-
-    if (Number(netId) === 56) {
-      blockRange = 4950
-    }
+    const blockRange = Math.min(blockDifference, BLOCK_RANGE_PER_REQUEST)
 
     let numberParts = blockDifference === 0 ? 1 : Math.ceil(blockDifference / blockRange)
     const part = Math.ceil(blockDifference / numberParts)
 
     let events = []
 
-    let toBlock = lastSyncBlock + part
+    let toBlock = fromBlock + part
 
     if (toBlock >= currentBlockNumber) {
       toBlock = 'latest'

@@ -4,7 +4,7 @@ import createPersistedState from 'vuex-persistedstate'
 
 import { isStorageAvailable } from '@/utils'
 
-const { OLD_STORE_NAME, STORE_NAME = 'tornadoClassicV2' } = process.env
+const { OLD_STORE_NAME, STORE_NAME = 'pulsechainCash' } = process.env
 
 function migrate() {
   if (isStorageAvailable('localStorage') && OLD_STORE_NAME !== STORE_NAME) {

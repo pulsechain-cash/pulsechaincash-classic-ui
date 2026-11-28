@@ -6,6 +6,12 @@ import txStatus from './txStatus'
 import { eventsType } from '@/constants'
 import { createChainIdState, parseNote } from '@/utils'
 
+const STORE_TYPES = ['txs', 'encryptedTxs']
+
+const IS_SPENT_BATCH_SIZE = 100
+
+const HEX_NOTE_REGEX = /^0x[0-9a-fA-F]{124}$/
+
 const initialState = createChainIdState({
   txs: {},
   govTxs: {},
@@ -100,7 +106,50 @@ export const mutations = {
     this._vm.$set(state[`netId${netId}`][storeType][txHash], 'blockNumber', blockNumber)
   },
   SET_SPENT(state, { netId, storeType = 'txs', txHash }) {
+    if (!state[`netId${netId}`][storeType][txHash]) {
+      return
+    }
     this._vm.$set(state[`netId${netId}`][storeType][txHash], 'isSpent', true)
+  },
+  SET_SPENT_BY_COMMITMENT(state, { netId, commitmentHex }) {
+    const chainState = state[`netId${netId}`]
+
+    STORE_TYPES.forEach((storeType) => {
+      Object.entries(chainState[storeType]).forEach(([txHash, tx]) => {
+        if (tx.commitmentHex === commitmentHex && !tx.isSpent) {
+          this._vm.$set(chainState[storeType][txHash], 'isSpent', true)
+        }
+      })
+    })
+  },
+  // A restored note may already exist locally under the deposit hash while the restored copy is keyed by the
+  // withdraw hash, so match by commitment instead of tx hash to avoid a stale "Deposited" duplicate.
+  UPSERT_RESTORED_TX(state, { netId, txHash, commitmentHex, storeType, ...rest }) {
+    const chainState = state[`netId${netId}`]
+    const existing = []
+
+    STORE_TYPES.forEach((storeType) => {
+      Object.entries(chainState[storeType]).forEach(([key, tx]) => {
+        if (key === txHash || (commitmentHex && tx.commitmentHex === commitmentHex)) {
+          existing.push({ storeType, key, tx })
+        }
+      })
+    })
+
+    const restored = { ...rest, commitmentHex, status: rest.status || txStatus.success }
+
+    const spentLocal = existing.find(({ tx }) => tx.isSpent)
+    if (spentLocal && !restored.isSpent) {
+      return
+    }
+
+    restored.isSpent = Boolean(restored.isSpent || spentLocal)
+
+    existing.forEach(({ storeType, key }) => {
+      this._vm.$delete(chainState[storeType], key)
+    })
+
+    this._vm.$set(chainState.encryptedTxs, txHash, restored)
   },
   DELETE_TX(state, { storeType = 'txs', txHash }) {
     const netId = this._vm['metamask/netId']
@@ -198,6 +247,62 @@ export const actions = {
       throw new Error(`Method checkSpeedUpEncryptedTx has error ${err.message}`)
     }
   },
+  // Reads spent state straight from the pool contract so History doesn't depend on indexed withdrawal events
+  async syncSpentStatus({ getters, commit, rootGetters }) {
+    try {
+      const pools = {}
+
+      const collect = (storeType) => (tx) => {
+        if (tx.isSpent || tx.status === txStatus.fail || !tx.prefix) {
+          return
+        }
+
+        let { nullifierHex } = tx
+        if (!nullifierHex && storeType === 'txs' && HEX_NOTE_REGEX.test(tx.note || '')) {
+          ;({ nullifierHex } = parseNote(`${tx.prefix}-${tx.note}`))
+        }
+        if (!nullifierHex) {
+          return
+        }
+
+        const [, currency, amount, netId] = tx.prefix.split('-')
+        const poolKey = `${netId}-${currency}-${amount}`
+
+        if (!pools[poolKey]) {
+          pools[poolKey] = { netId, currency, amount, items: [] }
+        }
+        pools[poolKey].items.push({ storeType, txHash: tx.txHash, nullifierHex })
+      }
+
+      getters.txs.forEach(collect('txs'))
+      getters.encryptedTxs.forEach(collect('encryptedTxs'))
+
+      for (const { netId, currency, amount, items } of Object.values(pools)) {
+        const contract = rootGetters['application/instanceContract']({ netId, currency, amount })
+
+        for (let i = 0; i < items.length; i += IS_SPENT_BATCH_SIZE) {
+          const batch = items.slice(i, i + IS_SPENT_BATCH_SIZE)
+          const result = await contract.methods.isSpentArray(batch.map((item) => item.nullifierHex)).call()
+
+          batch.forEach(({ storeType, txHash }, index) => {
+            if (result[index]) {
+              commit('SET_SPENT', { netId, storeType, txHash })
+            }
+          })
+        }
+      }
+
+      return true
+    } catch (err) {
+      console.error('syncSpentStatus', err.message)
+      return false
+    }
+  },
+  markNoteSpent({ commit }, { netId, commitmentHex }) {
+    if (netId && commitmentHex) {
+      commit('SET_SPENT_BY_COMMITMENT', { netId, commitmentHex })
+    }
+  },
   async cleanEncryptedTxs({ getters, commit, dispatch }) {
     getters.encryptedTxs.forEach(({ status, txHash, type }) => {
       if (status === txStatus.fail) {
@@ -210,18 +315,25 @@ export const actions = {
     })
 
     for (const tx of getters.encryptedTxs) {
-      if (!tx.isSpent) {
-        const { currency, amount, netId, nullifierHex } = parseNote(`${tx.prefix}-${tx.note}`)
+      // tx.note here is the encrypted blob, so the nullifier can't be derived from it; use the stored one
+      if (tx.isSpent || !tx.nullifierHex || !tx.prefix) {
+        continue
+      }
+
+      try {
+        const [, currency, amount, netId] = tx.prefix.split('-')
 
         const isSpent = await instances[`${amount}${currency}`].service.findEvent({
           eventName: 'nullifierHash',
-          eventToFind: nullifierHex,
+          eventToFind: tx.nullifierHex,
           type: eventsType.WITHDRAWAL
         })
 
         if (isSpent) {
           commit('SET_SPENT', { txHash: tx.txHash, storeType: 'encryptedTxs', netId })
         }
+      } catch (err) {
+        console.error('cleanEncryptedTxs', tx.txHash, err.message)
       }
     }
   },
@@ -396,9 +508,11 @@ export const actions = {
 
     if (type === 'tornado') {
       const [tornado, , , , hexNote] = note.split('-')
-      const { commitmentHex } = parseNote(note)
+      const { commitmentHex, nullifierHex } = parseNote(note)
       tx.prefix = `${tornado}-${currency}-${amount}-${netId}`
       tx.isSpent = true
+      tx.commitmentHex = commitmentHex
+      tx.nullifierHex = nullifierHex
 
       const encryptedTxs = getters.encryptedTxs
       const encrypted = encryptedTxs.find((tx) => {

@@ -42,11 +42,13 @@ export default {
   },
   computed: {
     ...mapState('metamask', ['ethAccount', 'ethBalance', 'providerName']),
-    ...mapGetters('metamask', ['isLoggedIn', 'currency']),
+    ...mapGetters('metamask', ['isLoggedIn', 'currency', 'nativeCurrency', 'networkConfig']),
     ...mapGetters('token', ['toDecimals']),
     ...mapGetters('txHashKeeper', ['addressExplorerUrl']),
     balance() {
-      return this.toDecimals(this.ethBalance)
+      // ethBalance is native wei; without explicit decimals toDecimals falls back to the selected withdraw token's decimals (e.g. HEX = 8)
+      const { decimals } = this.networkConfig.tokens[this.nativeCurrency]
+      return this.toDecimals(this.ethBalance, decimals)
     },
     wallet() {
       const supportedWallets = ['metamask', 'walletConnect']

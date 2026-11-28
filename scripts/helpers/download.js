@@ -52,11 +52,7 @@ export async function loadCachedEvents({ name, directory, deployedBlock }) {
 export async function getPastEvents({ type, fromBlock, netId, events, contractAttrs }) {
   let downloadedEvents = events
 
-  let [{ url: rpcUrl }] = Object.values(networkConfig[`netId${netId}`].rpcUrls)
-
-  if (netId === '5') {
-    rpcUrl = `https://goerli.infura.io/v3/${process.env.INFURA_KEY}`
-  }
+  const [{ url: rpcUrl }] = Object.values(networkConfig[`netId${netId}`].rpcUrls)
 
   const provider = new Web3.providers.HttpProvider(rpcUrl)
   const web3 = new Web3(provider)
@@ -65,7 +61,8 @@ export async function getPastEvents({ type, fromBlock, netId, events, contractAt
   const currentBlockNumber = await web3.eth.getBlockNumber()
   const blockDifference = Math.ceil(currentBlockNumber - fromBlock)
 
-  const blockRange = Number(netId) === 56 ? 4950 : blockDifference / 20
+  // eth_getLogs block range limit of the strictest PulseChain RPC (publicnode)
+  const blockRange = Math.min(blockDifference / 20, 50000)
 
   let chunksCount = blockDifference === 0 ? 1 : Math.ceil(blockDifference / blockRange)
   const chunkSize = Math.ceil(blockDifference / chunksCount)

@@ -4,7 +4,6 @@ import {
   _META,
   GET_DEPOSITS,
   GET_STATISTIC,
-  GET_REGISTERED,
   GET_WITHDRAWALS,
   GET_NOTE_ACCOUNTS,
   GET_ENCRYPTED_NOTES
@@ -19,15 +18,10 @@ const link = ({ getContext }) => {
   return CHAIN_GRAPH_URLS[chainId]
 }
 
+// Without a URL every graph.* call returns empty and callers fall back to RPC getPastEvents.
+// GRAPH_URL comes from the build env (nuxt.config.js)
 const CHAIN_GRAPH_URLS = {
-  1: 'https://api.thegraph.com/subgraphs/name/tornadocash/mainnet-tornado-subgraph',
-  5: 'https://api.thegraph.com/subgraphs/name/tornadocash/goerli-tornado-subgraph',
-  10: 'https://api.thegraph.com/subgraphs/name/tornadocash/optimism-tornado-subgraph',
-  56: 'https://api.thegraph.com/subgraphs/name/tornadocash/bsc-tornado-subgraph',
-  100: 'https://api.thegraph.com/subgraphs/name/tornadocash/xdai-tornado-subgraph',
-  137: 'https://api.thegraph.com/subgraphs/name/tornadocash/matic-tornado-subgraph',
-  42161: 'https://api.thegraph.com/subgraphs/name/tornadocash/arbitrum-tornado-subgraph',
-  43114: 'https://api.thegraph.com/subgraphs/name/tornadocash/avalanche-tornado-subgraph'
+  369: process.env.GRAPH_URL
 }
 
 const defaultOptions = {
@@ -37,17 +31,20 @@ const defaultOptions = {
   }
 }
 
-const client = new ApolloClient({
+const apolloClient = new ApolloClient({
   uri: link,
   cache: new InMemoryCache(),
   defaultOptions
 })
 
-const registryClient = new ApolloClient({
-  uri: 'https://api.thegraph.com/subgraphs/name/tornadocash/tornado-relayer-registry',
-  cache: new InMemoryCache(),
-  defaultOptions
-})
+const client = {
+  query: (options) => {
+    if (!CHAIN_GRAPH_URLS[options.context.chainId]) {
+      return Promise.resolve({ data: undefined })
+    }
+    return apolloClient.query(options)
+  }
+}
 
 async function getStatistic({ currency, amount, netId }) {
   try {
@@ -98,21 +95,6 @@ async function getStatistic({ currency, amount, netId }) {
   }
 }
 
-async function getAllRegisters(fromBlock) {
-  try {
-    const relayers = await getRegisters(fromBlock)
-
-    if (!relayers) {
-      return { lastSyncBlock: '', events: [] }
-    }
-
-    const lastSyncBlock = await getRegisteredMeta()
-
-    return { lastSyncBlock, events: relayers }
-  } catch {
-    return { lastSyncBlock: '', events: [] }
-  }
-}
 async function getAllDeposits({ currency, amount, fromBlock, netId }) {
   try {
     let deposits = []
@@ -185,41 +167,6 @@ async function getMeta({ netId }) {
   } catch {
     return undefined
   }
-}
-
-async function getRegisteredMeta() {
-  try {
-    const { data } = await registryClient.query({
-      context: {
-        chainId: 1
-      },
-      query: gql(_META)
-    })
-
-    if (!data) {
-      return undefined
-    }
-
-    return data._meta.block.number
-  } catch {
-    return undefined
-  }
-}
-
-async function getRegisters(fromBlock) {
-  const { data } = await registryClient.query({
-    context: {
-      chainId: 1
-    },
-    query: gql(GET_REGISTERED),
-    variables: { first, fromBlock }
-  })
-
-  if (!data) {
-    return []
-  }
-
-  return data.relayers
 }
 
 async function getDeposits({ currency, amount, fromBlock, netId }) {
@@ -421,7 +368,6 @@ export default {
   getAllDeposits,
   getWithdrawals,
   getNoteAccounts,
-  getAllRegisters,
   getAllWithdrawals,
   getAllEncryptedNotes
 }

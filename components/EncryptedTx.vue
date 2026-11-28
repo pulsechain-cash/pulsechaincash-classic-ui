@@ -45,7 +45,12 @@
       <div class="column is-status" :data-label="$t('status')">{{ status }}</div>
 
       <div class="column column-buttons">
-        <b-tooltip :active="activeCopyTooltip" :label="tooltipCopy" position="is-left" multilined>
+        <b-tooltip
+          :active="activeCopyTooltip"
+          :label="tooltipCopy"
+          :position="isMobile ? 'is-top' : 'is-left'"
+          multilined
+        >
           <b-button
             type="is-primary hide-icon-desktop"
             data-test="decrypt_note_button"
@@ -92,7 +97,9 @@ export default {
     return {
       time: '',
       isSpent: false,
-      timer: null
+      timer: null,
+      isMobile: false,
+      mobileQuery: null
     }
   },
   computed: {
@@ -204,12 +211,23 @@ export default {
   },
   mounted() {
     this.update()
+
+    // Bulma mobile breakpoint: full-width button leaves no room for a left-side tooltip
+    this.mobileQuery = window.matchMedia('(max-width: 768px)')
+    this.onMobileQueryChange()
+    this.mobileQuery.addListener(this.onMobileQueryChange)
   },
   beforeDestroy() {
     clearTimeout(this.timer)
+    if (this.mobileQuery) {
+      this.mobileQuery.removeListener(this.onMobileQueryChange)
+    }
   },
   methods: {
     ...mapActions('encryptedNote', ['decryptNote']),
+    onMobileQueryChange() {
+      this.isMobile = this.mobileQuery.matches
+    },
     checkSumAddress(address) {
       return isAddress(address) ? toChecksumAddress(address) : ''
     },

@@ -16,7 +16,7 @@
       </div>
       <template v-for="(instances, currency) in getStatistic">
         <div v-for="(amount, instance) in instances" :key="`${amount}_${currency}_${instance}`" class="item">
-          {{ instance }} {{ getSymbol(currency) }}:
+          {{ formatAmount(instance) }} {{ getSymbol(currency) }}:
           <span class="has-text-weight-bold mr-3">{{ amount }}</span>
         </div>
       </template>
@@ -34,6 +34,7 @@
 
 <script>
 import { statisticComputed } from '../injectors'
+import { formatAmount } from '@/utils'
 
 export default {
   props: {
@@ -72,6 +73,7 @@ export default {
     }
   },
   methods: {
+    formatAmount,
     onClose() {
       this.$emit('close')
     },

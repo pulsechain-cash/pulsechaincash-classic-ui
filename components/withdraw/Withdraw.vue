@@ -38,7 +38,12 @@
           data-test="withdrawal_settings_button"
           @click="onSettings"
         >
-          <b-tooltip :label="$t('withdrawalSettings')" size="is-small" position="is-right" multilined>
+          <b-tooltip
+            :label="$t('withdrawalSettings')"
+            size="is-small"
+            :position="isMobile ? 'is-left' : 'is-right'"
+            multilined
+          >
             <SettingsIcon />
           </b-tooltip>
         </button>
@@ -59,14 +64,16 @@
       <div class="withdraw-data">
         <div class="withdraw-data-item">
           {{ $t('amount') }}
-          <span data-test="note_tokens_amount">{{ selectedAmount }} {{ selectedStatisticCurrency }}</span>
+          <span data-test="note_tokens_amount"
+            >{{ formatAmount(selectedAmount) }} {{ selectedStatisticCurrency }}</span
+          >
         </div>
         <div class="withdraw-data-item">
           {{ $t('timePassed') }}
           <b-tooltip
             :active="notEnoughPassedTime"
             :label="$t('timePassedTooltip')"
-            position="is-left"
+            :position="isMobile ? 'is-top' : 'is-left'"
             multilined
             size="is-large"
             :class="{ 'has-low-anonymity': notEnoughPassedTime }"
@@ -79,7 +86,7 @@
           <b-tooltip
             :active="notEnoughDeposits"
             :label="$t('subsequentDepositsTooltip')"
-            position="is-left"
+            :position="isMobile ? 'is-top' : 'is-left'"
             multilined
             size="is-large"
             :class="{ 'has-low-anonymity': notEnoughDeposits }"
@@ -97,16 +104,17 @@
               {{ $t('recipientAddress') }}
             </span>
           </div>
-          <button class="button is-primary-text" @click="insertDonate">
-            {{ $t('donate') }}
-          </button>
         </div>
         <b-input
           v-model="withdrawAddress"
           :placeholder="$t('pleasePasteAddressHere')"
-          :size="!withdrawAddress ? '' : isValidAddress ? 'is-primary' : 'is-warning'"
+          :custom-class="addressError ? 'is-danger' : withdrawAddress ? 'is-primary' : ''"
           data-test="recipient_address_field"
+          @blur="isAddressTouched = true"
         ></b-input>
+        <p v-if="addressError" class="help is-danger" data-test="recipient_address_error">
+          {{ addressError }}
+        </p>
         <p class="help">
           <span class="has-text-warning">{{ error.type }}</span> {{ error.message }}
         </p>
@@ -116,13 +124,12 @@
         v-show="shouldShowTotal"
         :currency="selectedStatisticCurrency"
         :withdraw-type="withdrawType"
-        :eth-to-receive="ethToReceive"
       />
       <b-tooltip
         class="is-block"
-        :label="`${$t(tooltipText)}`"
+        :label="$t('withDisconnectedWallet')"
         position="is-top"
-        :active="shouldTooltipShow"
+        :active="withDisconnectedWallet"
         multilined
       >
         <b-button
@@ -147,8 +154,7 @@
 import { mapState, mapGetters } from 'vuex'
 import { getTornadoKeys } from '@/store/snark'
 
-import { parseNote } from '@/utils'
-import { DONATIONS_ADDRESS } from '@/constants'
+import { parseNote, formatAmount } from '@/utils'
 
 import { LinkIcon, SettingsIcon } from '@/components/icons'
 import RelayerTotal from '@/components/withdraw/RelayerTotal'
@@ -174,6 +180,7 @@ export default {
   data() {
     return {
       withdrawAddress: '',
+      isAddressTouched: false,
       withdrawNote: '',
       depositsPast: null,
       depositTxHash: null,
@@ -185,15 +192,17 @@ export default {
         type: null,
         message: ''
       },
-      timePassed: ''
+      timePassed: '',
+      isMobile: false,
+      mobileQuery: null
     }
   },
   computed: {
-    ...mapState('application', ['note', 'withdrawType', 'ethToReceive']),
+    ...mapState('application', ['note', 'withdrawType']),
     ...mapState('relayer', ['isLoadingRelayers']),
     ...mapGetters('txHashKeeper', ['txExplorerUrl']),
-    ...mapGetters('application', ['isNotEnoughTokens', 'selectedStatisticCurrency']),
-    ...mapGetters('metamask', ['networkConfig', 'netId', 'isLoggedIn', 'nativeCurrency']),
+    ...mapGetters('application', ['selectedStatisticCurrency']),
+    ...mapGetters('metamask', ['networkConfig', 'netId', 'isLoggedIn']),
     notEnoughDeposits() {
       if (this.depositsPast < 5) {
         return true
@@ -207,7 +216,7 @@ export default {
       const note = this.withdrawNote.split('-')[4]
       if (typeof WebAssembly === 'undefined') {
         return {
-          type: 'is-warning',
+          type: 'is-danger',
           msg: this.$t('turnOnWasm')
         }
       }
@@ -215,27 +224,28 @@ export default {
         return { type: '', msg: '' }
       }
       if (!note || note.length < 126 || !isHexStrict(note)) {
-        return { type: 'is-warning', msg: this.$t('noteIsInvalid') }
+        return { type: 'is-danger', msg: this.$t('noteIsInvalid') }
       }
       if (this.isSpent) {
-        return { type: 'is-warning', msg: this.$t('noteHasBeenSpent') }
+        return { type: 'is-danger', msg: this.$t('noteHasBeenSpent') }
       }
       return false
     },
     withDisconnectedWallet() {
       return this.withdrawType === 'wallet' && !this.isLoggedIn
     },
-    shouldTooltipShow() {
-      return (!this.isWithdrawDisabled && this.isNotEnoughTokens) || this.withDisconnectedWallet
-    },
-    tooltipText() {
-      if (this.withDisconnectedWallet) {
-        return 'withDisconnectedWallet'
-      }
-      return 'notEnoughTokens'
+    trimmedAddress() {
+      return this.withdrawAddress.trim()
     },
     isValidAddress() {
-      return isAddress(this.withdrawAddress)
+      const address = this.trimmedAddress
+      return /^0x[0-9a-fA-F]{40}$/.test(address) && isAddress(address) && !/^0x0{40}$/.test(address)
+    },
+    addressError() {
+      if (!this.trimmedAddress) {
+        return this.isAddressTouched ? this.$t('recipientAddressRequired') : ''
+      }
+      return this.isValidAddress ? '' : this.$t('invalidPulseChainAddress')
     },
     notEnoughPassedTime() {
       return this.$moment().unix() - Number(this.depositTimestamp) < 86400 // less than 24 hours
@@ -253,9 +263,7 @@ export default {
       )
     },
     isWithdrawalButtonDisable() {
-      return (
-        this.isWithdrawDisabled || this.isNotEnoughTokens || this.isFileError || this.withDisconnectedWallet
-      )
+      return this.isWithdrawDisabled || this.isFileError || this.withDisconnectedWallet
     },
     selectedRelayer() {
       return this.$store.state.relayer.selectedRelayer.name
@@ -274,6 +282,11 @@ export default {
     }
   },
   watch: {
+    withdrawAddress(address) {
+      if (address) {
+        this.isAddressTouched = true
+      }
+    },
     netId(netId, oldNetId) {
       if (netId !== oldNetId) {
         const [, , , noteNetId] = this.withdrawNote.split('-')
@@ -326,9 +339,10 @@ export default {
               throw new Error(this.$t('thereIsNoRelatedDeposit'))
             }
 
-            const { timestamp, txHash, isSpent, depositsPast = 0 } = event
+            const { timestamp, txHash, isSpent, commitmentHex, depositsPast = 0 } = event
 
             if (isSpent) {
+              this.$store.dispatch('txHashKeeper/markNoteSpent', { netId: noteNetId, commitmentHex })
               this.$store.dispatch('notice/addNoticeWithInterval', {
                 notice: {
                   title: 'noteWasAlreadySpent',
@@ -338,9 +352,6 @@ export default {
               })
             }
             this.$store.dispatch('application/setAndUpdateStatistic', { currency, amount: Number(amount) })
-            if (currency !== this.nativeCurrency) {
-              this.$store.dispatch('application/setDefaultEthToReceive', { currency })
-            }
             this.depositsPast = Number(depositsPast) <= 0 ? 0 : depositsPast
             this.depositTxHash = txHash
             this.depositTimestamp = timestamp
@@ -365,6 +376,7 @@ export default {
     activeTab(newTab, oldTab) {
       if (newTab !== oldTab && newTab === 1) {
         this.withdrawAddress = ''
+        this.isAddressTouched = false
         this.withdrawNote = ''
         this.error = {
           type: '',
@@ -379,10 +391,25 @@ export default {
   mounted() {
     this.$root.$on('resetWithdraw', () => {
       this.withdrawAddress = ''
+      this.isAddressTouched = false
       this.withdrawNote = ''
     })
+
+    // Bulma mobile breakpoint: side tooltips overflow the narrow viewport
+    this.mobileQuery = window.matchMedia('(max-width: 768px)')
+    this.onMobileQueryChange()
+    this.mobileQuery.addListener(this.onMobileQueryChange)
+  },
+  beforeDestroy() {
+    if (this.mobileQuery) {
+      this.mobileQuery.removeListener(this.onMobileQueryChange)
+    }
   },
   methods: {
+    onMobileQueryChange() {
+      this.isMobile = this.mobileQuery.matches
+    },
+    formatAmount,
     async getKeys() {
       try {
         this.isFileError = false
@@ -442,15 +469,11 @@ export default {
         return
       }
 
-      try {
-        this.withdrawAddress = toChecksumAddress(this.withdrawAddress)
-      } catch {
-        this.error = {
-          type: this.$t('validationError'),
-          message: this.$t('recipientAddressIsInvalid')
-        }
+      if (!this.isValidAddress) {
+        this.isAddressTouched = true
         return
       }
+      this.withdrawAddress = toChecksumAddress(this.trimmedAddress)
 
       try {
         this.$store.dispatch('loading/enable', { message: this.$t('generatingProof') })
@@ -500,9 +523,6 @@ export default {
     },
     timePastToRender() {
       this.timePassed = this.$moment.unix(this.depositTimestamp).fromNow(true)
-    },
-    insertDonate() {
-      this.withdrawAddress = DONATIONS_ADDRESS
     }
   }
 }

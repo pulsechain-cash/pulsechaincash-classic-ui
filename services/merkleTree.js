@@ -1,6 +1,6 @@
 import { MerkleTree, PartialMerkleTree } from 'fixed-merkle-tree'
 
-import { trees } from '@/constants'
+import { trees, NETWORKS_WITH_TREE_CACHE } from '@/constants'
 import { download } from '@/store/snark'
 import networkConfig from '@/networkConfig'
 import { mimc, bloomService } from '@/services'
@@ -154,7 +154,7 @@ class MerkleTreeService {
 
   async getTree() {
     const { nativeCurrency } = networkConfig[`netId${this.netId}`]
-    const hasCache = nativeCurrency === this.currency && Number(this.netId) === 1
+    const hasCache = nativeCurrency === this.currency && NETWORKS_WITH_TREE_CACHE.includes(Number(this.netId))
 
     let cachedTree = await this.getTreeFromDB()
 

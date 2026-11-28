@@ -1,6 +1,11 @@
 .b-steps {
   margin-bottom: 1.25rem;
 
+  // compact labels are the last resort: let the symbol wrap rather than clip
+  &.is-compact-labels .steps .step-items .step-item .step-details .step-title {
+    white-space: normal;
+  }
+
   .steps {
     + .step-content {
       display: none;
@@ -8,11 +13,20 @@
 
     .step-items {
       .step-item {
+        flex: 1 1 0;
+        min-width: 0;
+
         .step-details {
           margin-top: 1rem;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 0 .25rem;
 
-          @include until(375px) {
-            word-spacing: 100px;
+          .step-title {
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
           }
         }
 

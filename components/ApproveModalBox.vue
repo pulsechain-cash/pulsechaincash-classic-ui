@@ -9,11 +9,11 @@
     </div>
     <b-field class="withdraw-radio">
       <b-radio v-model="approvalAmount" :native-value="defaultApprovalAmount" class="radio-relayer">
-        {{ defaultApprovalAmount }} {{ selectedCurrency }}
+        {{ formatAmount(defaultApprovalAmount) }} {{ selectedCurrency }}
       </b-radio>
       <b-radio v-model="approvalAmount" :native-value="unlimitedValue" class="radio-metamask">
         {{ $t('unlimited') }}
-        <b-tooltip :label="$t('unlimitedTooltip')" position="is-top" multilined>
+        <b-tooltip :label="$t('unlimitedTooltip')" position="is-top" multilined class="is-anchored-right">
           <button class="button is-primary has-icon">
             <span class="icon icon-info"></span>
           </button>
@@ -28,6 +28,7 @@
 <script>
 /* eslint-disable no-console */
 import { mapActions, mapState, mapGetters } from 'vuex'
+import { formatAmount } from '@/utils'
 
 export default {
   data() {
@@ -59,20 +60,13 @@ export default {
     this.approvalAmount = this.unlimitedValue
   },
   methods: {
+    formatAmount,
     ...mapActions('token', ['approve']),
     async _approve() {
       this.isApproveBtnAlreadyPressed = true
       this.$store.dispatch('loading/enable', { message: this.$t('preparingTransactionData') })
       try {
         await this.approve()
-        await this.$store.dispatch('token/fetchTokenAllowance')
-        this.$store.dispatch('notice/addNoticeWithInterval', {
-          notice: {
-            title: 'transactionWasSuccessfullySent',
-            type: 'success'
-          },
-          interval: 3000
-        })
         this.success = true
       } catch (e) {
         console.error(e)
@@ -88,6 +82,9 @@ export default {
       this.isApproveBtnAlreadyPressed = false
       this.$store.dispatch('loading/disable')
       this.$parent.close()
+      if (this.success) {
+        this.$emit('approved')
+      }
     }
   }
 }

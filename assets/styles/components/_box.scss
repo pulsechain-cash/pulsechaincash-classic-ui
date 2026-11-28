@@ -164,6 +164,39 @@
       color: $primary;
       word-break: break-all;
       margin-bottom: 1rem;
+
+      // Inline icons land wherever the note's last line ends; pin them to the right so their tooltips have room
+      @include mobile {
+        display: flex;
+        align-items: flex-start;
+
+        &-text {
+          flex: 1;
+          min-width: 0;
+        }
+
+        .b-tooltip {
+          flex-shrink: 0;
+          margin-left: 0.25rem;
+        }
+      }
+    }
+
+    // Centered tooltips on icons near the modal's right edge get clipped by its overflow
+    @include mobile {
+      .b-tooltip.is-top.is-anchored-right {
+        .tooltip-content {
+          left: auto;
+          right: 0;
+          transform: none;
+
+          &::before {
+            left: auto;
+            right: 0.5rem;
+            transform: none;
+          }
+        }
+      }
     }
 
     .checkbox {

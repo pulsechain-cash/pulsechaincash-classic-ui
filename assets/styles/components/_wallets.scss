@@ -57,6 +57,10 @@
       background-image: url('../img/walletConnect.svg');
     }
 
+    &.is-browserWallet:before {
+      background-image: url('../img/browser-wallet.svg');
+    }
+
     &.is-generic:before {
       background-image: url('../img/ethereum.svg');
     }

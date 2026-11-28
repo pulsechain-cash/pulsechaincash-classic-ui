@@ -149,7 +149,6 @@ import { mapActions, mapGetters, mapState } from 'vuex'
 import Tx from '@/components/Tx'
 import EncryptedTx from '@/components/EncryptedTx'
 import Job from '@/components/Job'
-const { toWei, toBN } = require('web3-utils')
 
 export default {
   components: {
@@ -172,10 +171,9 @@ export default {
     }
   },
   computed: {
-    ...mapGetters('metamask', ['networkConfig', 'nativeCurrency']),
+    ...mapGetters('metamask', ['networkConfig']),
     ...mapGetters('txHashKeeper', ['allTxs', 'txs', 'txExplorerUrl', 'encryptedTxs']),
     ...mapGetters('relayer', ['jobs']),
-    ...mapGetters('price', ['getTokenPrice']),
     ...mapState('application', ['statistic']),
     tokens() {
       return this.networkConfig.tokens
@@ -209,7 +207,8 @@ export default {
     }
   },
   mounted() {
-    this.timer = setTimeout(() => {
+    this.timer = setTimeout(async () => {
+      await this.syncSpentStatus()
       this.cleanTxs()
       this.cleanEncryptedTxs()
       this.checkPendingTransaction()
@@ -221,6 +220,7 @@ export default {
   },
   methods: {
     ...mapActions('txHashKeeper', [
+      'syncSpentStatus',
       'cleanTxs',
       'cleanEncryptedTxs',
       'checkPendingTransaction',
@@ -255,9 +255,6 @@ export default {
             const depositsB = this.getDepositsPast(b)
             return this.isAsc ? depositsA - depositsB : depositsB - depositsA
           }
-          if (this.currentSort === 'amount') {
-            return this.isAsc ? this.compareAmounts(a, b) : this.compareAmounts(b, a)
-          }
           return this.isAsc
             ? this.compareNumbers(a[this.currentSort], b[this.currentSort])
             : this.compareNumbers(b[this.currentSort], a[this.currentSort])
@@ -268,21 +265,6 @@ export default {
       const b1 = isNaN(Number(b)) ? 0 : Number(b)
 
       return a1 - b1
-    },
-    compareAmounts(a, b) {
-      let amountA = toBN(toWei(a.amount))
-      if (a.currency !== this.nativeCurrency) {
-        const priceA = toBN(this.getTokenPrice(a.currency))
-        amountA = amountA.mul(priceA)
-      }
-
-      let amountB = toBN(toWei(b.amount))
-      if (b.currency !== this.nativeCurrency) {
-        const priceB = toBN(this.getTokenPrice(b.currency))
-        amountB = amountB.mul(priceB)
-      }
-
-      return amountA.cmp(amountB)
     },
     getDepositsPast(tx) {
       const [, currency, amount] = tx.prefix.split('-')

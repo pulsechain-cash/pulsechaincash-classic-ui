@@ -1,5 +1,20 @@
 import { execSync } from 'child_process'
 import webpack from 'webpack'
+import pkg from './package.json'
+
+// Priority: explicit APP_VERSION > CI tag > nearest git tag (+commits-sha, -dirty) > package.json
+const resolveAppVersion = () => {
+  const fromEnv = process.env.APP_VERSION || process.env.CI_COMMIT_TAG
+  if (fromEnv) return fromEnv
+  try {
+    return execSync('git describe --tags --always --dirty', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+  } catch (e) {
+    return `v${pkg.version}`
+  }
+}
+const APP_VERSION = resolveAppVersion()
 
 const hooks = (nuxtConfig) => ({
   'generate:page': (page) => {
@@ -17,17 +32,9 @@ if (process.env.NODE_ENV !== 'development') {
   hasSourceMaps = false
 }
 
-function getCurrentCommit() {
-  try {
-    return execSync('git rev-parse HEAD')
-      .toString()
-      .trim()
-      .substr(0, 7)
-  } catch (e) {
-    console.error('Failed to get git commit', e.message)
-    return 'debug'
-  }
-}
+const RELAYER_HOST = process.env.RELAYER_HOST
+
+const GRAPH_URL = process.env.GRAPH_URL
 
 const modifyHtml = (html) => {
   return html.replace(/data-n-head=""|data-n-head="true"/g, '')
@@ -36,6 +43,9 @@ const modifyHtml = (html) => {
 export default {
   target: 'static',
   ssr: false,
+  server: {
+    port: 3030
+  },
   /*
    ** Headers of the page
    */
@@ -44,13 +54,13 @@ export default {
     fallback: true
   },
   head: {
-    title: 'Tornado.cash',
+    title: 'Pulsechain Cash',
     meta: [
       { charset: 'utf-8' },
       {
         'http-equiv': 'Content-Security-Policy',
         content:
-          "img-src 'self' data:;font-src data:;style-src 'self' 'unsafe-inline';connect-src *;script-src 'self' 'unsafe-eval' 'unsafe-inline';default-src 'self';object-src 'none';base-uri 'none';upgrade-insecure-requests;child-src blob:;worker-src blob:;"
+          "img-src 'self' data: https://explorer-api.walletconnect.com;font-src data:;style-src 'self' 'unsafe-inline';connect-src *;script-src 'self' 'unsafe-eval' 'unsafe-inline';default-src 'self';object-src 'none';base-uri 'none';upgrade-insecure-requests;child-src blob:;frame-src https://verify.walletconnect.com https://verify.walletconnect.org;worker-src blob:;"
       },
       {
         name: 'Referer-Policy',
@@ -62,24 +72,19 @@ export default {
       },
       { name: 'theme-color', content: '#000403' },
       {
-        hid: 'description',
-        name: 'description',
-        content: 'Non-custodial Ethereum Privacy solution.'
-      },
-      {
         hid: 'og:title',
         property: 'og:title',
-        content: 'Tornado.Cash'
+        content: 'Pulsechain Cash'
       },
       {
         hid: 'og:description',
         property: 'og:description',
-        content: 'Non-custodial, trustless, serverless, private transactions on Ethereum network'
+        content: 'Non-custodial, trustless, serverless, private transactions on PulseChain network'
       },
       {
         hid: 'og:url',
         property: 'og:url',
-        content: 'https://tornado.cash'
+        content: 'https://pulsechaincash.com'
       },
       {
         hid: 'og:type',
@@ -87,26 +92,52 @@ export default {
         content: 'website'
       },
       {
+        hid: 'og:site_name',
+        property: 'og:site_name',
+        content: 'Pulsechain Cash'
+      },
+      {
         hid: 'og:image',
         property: 'og:image',
-        content: 'https://tornado.cash/tw.png'
+        content: 'https://pulsechaincash.com/assets/og-banner.jpg'
+      },
+      {
+        hid: 'twitter:card',
+        name: 'twitter:card',
+        content: 'summary_large_image'
       },
       {
         hid: 'description',
         name: 'description',
-        content: 'Non-custodial, trustless, serverless, private transactions on Ethereum network'
+        content: 'Non-custodial, trustless, serverless, private transactions on PulseChain network'
       },
       {
         hid: 'keywords',
         name: 'keywords',
         content:
-          'Tornado, Ethereum, ERC20, dapp, smart contract, decentralized, metamask, zksnark, zero knowledge'
+          'PulseChain, Pulsechain Cash, PLS, privacy, non-custodial, dapp, smart contract, decentralized, zksnark, zero knowledge'
       }
     ],
     link: [
       { rel: 'manifest', href: '/manifest.json' },
       { rel: 'shortcut icon', type: 'image/x-icon', href: '/favicon/favicon.ico' },
-      { rel: 'apple-touch-icon', href: '/favicon/apple-touch-icon.png' }
+      {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: '/favicon/apple-touch-icon.png'
+      },
+      {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: '32x32',
+        href: '/favicon/favicon-32x32.png'
+      },
+      {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: '16x16',
+        href: '/favicon/favicon-16x16.png'
+      },
     ]
   },
   /*
@@ -163,6 +194,9 @@ export default {
     'nuxt-web3-provider'
   ],
   router: {
+    // hash routes keep the browser on /ipfs/<CID>/ — path-based gateways (Pinata) have no SPA fallback
+    mode: 'hash',
+    ...(process.env.NODE_ENV === 'production' && { base: './' }),
     linkActiveClass: '',
     linkExactActiveClass: 'is-active'
   },
@@ -171,6 +205,10 @@ export default {
    ** Build configuration
    */
   build: {
+    // relative so index.html loads scripts from /ipfs/<CID>/_nuxt/ instead of the gateway root; plugins/ipfs.js fixes lazy chunks
+    ...(process.env.NODE_ENV === 'production' && { publicPath: './_nuxt/' }),
+    // WalletConnect v2 ships ES2020+ (optional chaining, ??) that webpack 4 cannot parse
+    transpile: [/^[\\/]@walletconnect[\\/]/, /^[\\/]unstorage[\\/]/],
     /*
      ** You can extend webpack config here
      */
@@ -187,16 +225,12 @@ export default {
       new webpack.IgnorePlugin(/worker_threads/),
       new webpack.DefinePlugin({
         'process.env': JSON.stringify({
-          INFURA_KEY: process.env.INFURA_KEY,
-          ALCHEMY_MAINNET_KEY: process.env.ALCHEMY_MAINNET_KEY,
-          ALCHEMY_POLYGON_KEY: process.env.ALCHEMY_POLYGON_KEY,
-          ALCHEMY_OPTIMISM_KEY: process.env.ALCHEMY_OPTIMISM_KEY,
-          ALCHEMY_ARBITRUM_KEY: process.env.ALCHEMY_ARBITRUM_KEY,
-          ALCHEMY_GOERLI_KEY: process.env.ALCHEMY_GOERLI_KEY,
-          WC_BRIDGE: process.env.WC_BRIDGE,
+          WC_PROJECT_ID: process.env.WC_PROJECT_ID,
           OLD_STORE_NAME: process.env.OLD_STORE_NAME,
           STORE_NAME: process.env.STORE_NAME,
-          APP_ENS_NAME: process.env.APP_ENS_NAME
+          RELAYER_HOST,
+          APP_VERSION,
+          GRAPH_URL
         })
       })
     ],
@@ -225,12 +259,9 @@ export default {
       }
     ]
   ],
-  env: {
-    commit: getCurrentCommit()
-  },
 
   provider: {
-    rpcUrl: `https://mainnet.infura.io/v3/${process.env.INFURA_KEY}`
+    rpcUrl: 'https://rpc.pulsechain.com'
   },
 
   // todo make custom loading page

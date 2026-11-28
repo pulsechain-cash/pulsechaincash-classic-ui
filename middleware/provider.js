@@ -1,4 +1,5 @@
 import networkConfig from '@/networkConfig'
+import { walletConnectConnector } from '@/services'
 const { hexToNumber } = require('web3-utils')
 
 const checkProvider = async ({ store, accounts, chainId, providerName }) => {
@@ -20,12 +21,12 @@ const providerMiddleware = async ({ store }) => {
     const providerName = window.localStorage.getItem('provider')
 
     if (providerName === 'walletConnect') {
-      let providerData = window.localStorage.getItem('walletconnect')
-      if (!providerData) {
+      const provider = await walletConnectConnector()
+      if (!provider.session) {
         return
       }
 
-      const { accounts, chainId } = ({ providerData } = JSON.parse(providerData))
+      const { accounts, chainId } = provider
 
       await checkProvider({ store, accounts, chainId, providerName })
       return
