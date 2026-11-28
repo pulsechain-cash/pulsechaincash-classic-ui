@@ -1,6 +1,7 @@
 # Tornado Cash Classic UI
 
 > UI for non-custodial Ethereum Privacy solution
+> **Source:** This repository is a fork of [tornadocash/tornado-classic-ui](https://github.com/tornadocash/tornado-classic-ui). All credit for the original protocol and code goes to the Tornado Cash team. Changes here are limited to deployment configuration for PulseChain.
 
 ## Building locally
 

@@ -82,19 +82,14 @@
   }
 }
 
+
 .dropdown-langs {
-  margin-bottom: .5rem;
+  margin-bottom: 0.5rem;
 
   .dropdown-menu {
     min-width: auto;
     padding-top: 0;
     padding-bottom: 4px;
-  }
-
-  &.is-mobile-modal {
-    .dropdown-menu {
-      max-width: 100px;
-    }
   }
 
   a.dropdown-item {
@@ -104,5 +99,14 @@
 
   .button {
     margin-bottom: 0;
+
+    @include touch {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+
+  .flag-icon {
+    vertical-align: middle;
   }
 }

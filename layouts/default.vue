@@ -12,7 +12,7 @@
         <nuxt />
       </div>
     </section>
-    <Footer />
+    <footer class="app-version">{{ appVersion }}</footer>
     <Loader />
     <Notices />
     <v-idle
@@ -30,7 +30,6 @@
 import { mapGetters, mapActions } from 'vuex'
 
 import Navbar from '@/components/Navbar'
-import Footer from '@/components/Footer'
 import Loader from '@/components/Loaders/Loader'
 import Settings from '@/components/Settings'
 import Notices from '@/components/Notices'
@@ -41,13 +40,13 @@ export default {
   middleware: 'provider',
   components: {
     Navbar,
-    Footer,
     Loader,
     Notices
   },
   data() {
     return {
-      isOpen: false
+      isOpen: false,
+      appVersion: process.env.APP_VERSION
     }
   },
   computed: {
@@ -64,7 +63,6 @@ export default {
   },
   created() {
     this.checkRecoveryKey()
-    this.newNotify()
     this.$store.dispatch('gasPrices/setDefault')
   },
   mounted() {
@@ -76,12 +74,7 @@ export default {
         setTimeout(async () => {
           await this.selectRpc({ netId: this.netId, action: this.checkCurrentRpc })
 
-          if (this.netId !== 1) {
-            await this.selectRpc({ netId: 1, action: this.preselectRpc })
-          }
-
           this.$store.dispatch('gasPrices/fetchGasPrice')
-          this.$store.dispatch('price/fetchTokenPrice', {}, { root: true })
           try {
             this.$store.dispatch('application/loadAllNotesData')
 
@@ -104,7 +97,6 @@ export default {
             console.error('default', e)
           }
           this.$store.dispatch('relayer/runAllJobs')
-          this.$store.dispatch('governance/gov/checkActiveProposals')
         }, 500)
       })
     }
@@ -124,25 +116,6 @@ export default {
         hasModalCard: true,
         width: 440
       })
-    },
-    newNotify() {
-      const hasNotify = window.localStorage.getItem('hasNotify')
-
-      if (!hasNotify) {
-        this.$store.dispatch(
-          'notice/addNotice',
-          {
-            notice: {
-              untranslatedTitle: 'New version',
-              type: 'info',
-              nova: true
-            },
-            interval: 10000
-          },
-          { root: true }
-        )
-        window.localStorage.setItem('hasNotify', true)
-      }
     },
     handleOpenModal() {
       const recoveryKey = this.$sessionStorage.getItem(this.accounts.encrypt)
@@ -196,6 +169,14 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.app-version {
+  text-align: center;
+  font-size: 0.75rem;
+  opacity: 0.5;
+  padding: 0.5rem 1rem 1rem;
+  user-select: all;
+}
+
 .network {
   color: white;
   display: flex;

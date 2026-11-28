@@ -3,7 +3,7 @@
     <div class="columns is-vcentered">
       <div class="column is-time" :data-label="$t('timePassed')">{{ time }}</div>
       <div class="column is-amount" :data-label="$t('amount')">
-        {{ job.amount }}
+        {{ formatAmount(job.amount) }}
         {{ currency }}
       </div>
       <div class="column is-deposit" :data-label="$t('subsequentDeposits')">
@@ -52,6 +52,7 @@
 </template>
 <script>
 import { mapGetters } from 'vuex'
+import { formatAmount } from '@/utils'
 export default {
   props: {
     job: {
@@ -101,6 +102,7 @@ export default {
     clearTimeout(this.timer)
   },
   methods: {
+    formatAmount,
     update() {
       this.updateTime()
 

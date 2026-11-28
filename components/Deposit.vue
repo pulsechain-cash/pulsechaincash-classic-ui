@@ -33,6 +33,7 @@
           size="is-small"
           :has-navigation="false"
           :mobile-mode="null"
+          :class="{ 'is-compact-labels': isCompactLabels }"
           @input="changeAmount"
         >
           <template v-for="({ amount, address }, key) in amounts">
@@ -67,6 +68,7 @@ import BalanceModalBox from '@/components/BalanceModalBox'
 import DepositModalBox from '@/components/DepositModalBox'
 
 import { ConnectButton } from '@/components/web3Connect'
+import { formatAmount, _debounce } from '@/utils'
 
 export default {
   components: {
@@ -76,6 +78,7 @@ export default {
     return {
       currentStep: 0,
       amounts: [],
+      isCompactLabels: false,
       isDepositBtnClicked: false,
       isDepositModalOpened: false
     }
@@ -123,14 +126,36 @@ export default {
       handler(netId) {
         this.sortAmounts()
       }
+    },
+    amounts() {
+      this.fitLabels()
+    },
+    '$i18n.locale'() {
+      this.fitLabels()
     }
   },
   beforeMount() {
     this.sortAmounts()
   },
+  mounted() {
+    this.onResize = _debounce(this.fitLabels, 150)
+    window.addEventListener('resize', this.onResize)
+    this.fitLabels()
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.onResize)
+  },
   methods: {
     shortenAmount(n) {
-      return `${this.$n(n, 'compact')} ${this.tokens[this.selectedToken].symbol}`
+      const value = this.isCompactLabels ? this.$n(n, 'compact') : formatAmount(n)
+      return `${value} ${this.tokens[this.selectedToken].symbol}`
+    },
+    // full "1,000,000,000 PLS" labels don't fit narrow cards; fall back to "1B PLS" for all steps
+    async fitLabels() {
+      this.isCompactLabels = false
+      await this.$nextTick()
+      const titles = this.$el.querySelectorAll('.step-title')
+      this.isCompactLabels = Array.from(titles).some((title) => title.scrollWidth > title.clientWidth)
     },
     changeAmount(i) {
       this.selectedAmount = Number(this.amounts[i].amount)
@@ -161,37 +186,95 @@ export default {
         this.isDepositModalOpened = false
       })
     },
-    async onDeposit() {
-      const onApproval = () => {
-        if (this.isSufficientAllowance) {
-          if (!this.isDepositModalOpened) {
-            this.isDepositModalOpened = true
-            this.openDepositModal()
-          }
-        }
+    getDepositContext() {
+      return {
+        ethAccount: this.$store.state.metamask.ethAccount,
+        netId: this.netId,
+        currency: this.selectedToken,
+        amount: this.selectedAmount
       }
+    },
+    isSameDepositContext(context) {
+      const current = this.getDepositContext()
+      return Object.keys(context).every((key) => String(context[key]) === String(current[key]))
+    },
+    notify(title, type = 'danger') {
+      this.$store.dispatch('notice/addNoticeWithInterval', {
+        notice: { title, type },
+        interval: 5000
+      })
+    },
+    // the read RPC can lag behind the node the wallet broadcast to
+    async waitForAllowance(attempts = 10, delay = 1500) {
+      for (let i = 0; i < attempts; i++) {
+        await this.$store.dispatch('token/fetchTokenAllowance')
+        if (this.isSufficientAllowance) {
+          return true
+        }
+        await new Promise((resolve) => setTimeout(resolve, delay))
+      }
+      return false
+    },
+    async continueAfterApproval(context) {
+      if (!this.isSameDepositContext(context)) {
+        this.notify('approvalContextChanged', 'warning')
+        return
+      }
+      this.isDepositBtnClicked = true
+      this.$store.dispatch('loading/enable', { message: this.$t('loading') })
+      try {
+        const isAllowed = await this.waitForAllowance()
+        if (!this.isSameDepositContext(context)) {
+          this.notify('approvalContextChanged', 'warning')
+          return
+        }
+        if (!isAllowed) {
+          this.notify('allowanceNotUpdated', 'warning')
+          return
+        }
+        await this.$store.dispatch('token/fetchTokenBalance')
+        await this.$store.dispatch('metamask/updateAccountBalance')
+        if (!this.isSufficientBalance) {
+          this.openBalanceModal()
+          return
+        }
+        if (!this.isDepositModalOpened) {
+          this.isDepositModalOpened = true
+          this.openDepositModal()
+        }
+      } finally {
+        this.$store.dispatch('loading/disable')
+        this.isDepositBtnClicked = false
+      }
+    },
+    openBalanceModal() {
+      this.$buefy.modal.open({
+        parent: this,
+        component: BalanceModalBox,
+        hasModalCard: true,
+        width: 440
+      })
+    },
+    async onDeposit() {
       this.isDepositBtnClicked = true
       await this.$store.dispatch('token/fetchTokenAllowance', {}, { root: true })
       await this.$store.dispatch('token/fetchTokenBalance', {}, { root: true })
       await this.$store.dispatch('metamask/updateAccountBalance')
       if (!this.isSufficientBalance) {
-        this.$buefy.modal.open({
-          parent: this,
-          component: BalanceModalBox,
-          hasModalCard: true,
-          width: 440
-        })
+        this.openBalanceModal()
       } else if (this.isSufficientAllowance || this.selectedToken === this.nativeCurrency) {
         this.openDepositModal()
       } else {
-        const parent = this
-        const approveModal = this.$buefy.modal.open({
-          parent,
+        const context = this.getDepositContext()
+        this.$buefy.modal.open({
+          parent: this,
           component: ApproveModalBox,
           hasModalCard: true,
-          width: 440
+          width: 440,
+          events: {
+            approved: () => this.continueAfterApproval(context)
+          }
         })
-        approveModal.$on('close', onApproval)
       }
       this.isDepositBtnClicked = false
     }

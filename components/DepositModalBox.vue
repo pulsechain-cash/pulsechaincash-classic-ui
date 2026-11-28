@@ -9,8 +9,8 @@
       <div>{{ $t('treatYourNote') }}</div>
     </div>
     <div class="znote">
-      {{ prefix }}-{{ note }}
-      <b-tooltip :label="tooltipCopy" position="is-top">
+      <span class="znote-text">{{ prefix }}-{{ note }}</span>
+      <b-tooltip :label="tooltipCopy" position="is-top" class="is-anchored-right">
         <button
           v-clipboard:copy="`${prefix}-${note}`"
           v-clipboard:success="onCopy"
@@ -19,7 +19,7 @@
           <span class="icon icon-copy"></span>
         </button>
       </b-tooltip>
-      <b-tooltip :label="$t('saveNote')" position="is-top">
+      <b-tooltip :label="$t('saveNote')" position="is-top" class="is-anchored-right">
         <button class="button is-primary has-icon" @click="onSave">
           <span class="icon icon-save"></span>
         </button>

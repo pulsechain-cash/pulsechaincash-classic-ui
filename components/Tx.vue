@@ -37,7 +37,7 @@
       <div class="column is-status" :data-label="$t('status')">{{ status }}</div>
 
       <div class="column column-buttons">
-        <b-tooltip :active="!!tx.note" :label="tooltipShareUrl" position="is-left">
+        <b-tooltip :active="!!tx.note" :label="tooltipShareUrl" :position="isMobile ? 'is-top' : 'is-left'">
           <b-button
             v-clipboard:copy="`${tx.prefix}-${tx.note}`"
             v-clipboard:success="onCopyLink"
@@ -82,7 +82,9 @@ export default {
       time: '',
       isSpent: false,
       timer: null,
-      copyTimer: null
+      copyTimer: null,
+      isMobile: false,
+      mobileQuery: null
     }
   },
   computed: {
@@ -144,12 +146,23 @@ export default {
   },
   mounted() {
     this.update()
+
+    // Bulma mobile breakpoint: full-width button leaves no room for a left-side tooltip
+    this.mobileQuery = window.matchMedia('(max-width: 768px)')
+    this.onMobileQueryChange()
+    this.mobileQuery.addListener(this.onMobileQueryChange)
   },
   beforeDestroy() {
     clearTimeout(this.timer)
     clearTimeout(this.copyTimer)
+    if (this.mobileQuery) {
+      this.mobileQuery.removeListener(this.onMobileQueryChange)
+    }
   },
   methods: {
+    onMobileQueryChange() {
+      this.isMobile = this.mobileQuery.matches
+    },
     update() {
       this.updateTime()
 

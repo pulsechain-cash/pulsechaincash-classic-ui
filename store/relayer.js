@@ -1,19 +1,17 @@
 /* eslint-disable no-console */
-import Web3 from 'web3'
 import BN from 'bignumber.js'
-import namehash from 'eth-ens-namehash'
 
-import { schema, relayerRegisterService } from '@/services'
+import { schema } from '@/services'
 import { createChainIdState, parseNote, parseSemanticVersion } from '@/utils'
 
-import ENSABI from '@/abis/ENS.abi.json'
 import networkConfig from '@/networkConfig'
 
 const getAxios = () => {
   return import('axios')
 }
 
-const calculateScore = ({ stakeBalance, tornadoServiceFee }, minFee = 0.33, maxFee = 0.53) => {
+// stakeBalance holds the relayer weight from networkConfig.relayers
+const calculateScore = ({ stakeBalance, tornadoServiceFee }, minFee = 0.01, maxFee = 0.3) => {
   if (tornadoServiceFee < minFee) {
     tornadoServiceFee = minFee
   } else if (tornadoServiceFee >= maxFee) {
@@ -37,15 +35,8 @@ const getWeightRandom = (weightsScores, random) => {
   return Math.floor(Math.random() * weightsScores.length)
 }
 
-const pickWeightedRandomRelayer = (items, netId) => {
-  let minFee, maxFee
-
-  if (netId !== 1) {
-    minFee = 0.01
-    maxFee = 0.3
-  }
-
-  const weightsScores = items.map((el) => calculateScore(el, minFee, maxFee))
+const pickWeightedRandomRelayer = (items) => {
+  const weightsScores = items.map((el) => calculateScore(el))
   const totalWeight = weightsScores.reduce((acc, curr) => {
     return (acc = acc.plus(curr))
   }, new BN('0'))
@@ -62,18 +53,12 @@ const initialJobsState = createChainIdState({
 
 export const state = () => {
   return {
-    prices: {
-      dai: '6700000000000000'
-    },
     selectedRelayer: {
       url: '',
       name: '',
       stakeBalance: 0,
       tornadoServiceFee: 0.05,
-      address: null,
-      ethPrices: {
-        torn: '1'
-      }
+      address: null
     },
     isLoadingRelayers: false,
     validRelayers: [],
@@ -83,10 +68,14 @@ export const state = () => {
 }
 
 export const getters = {
-  ethProvider: (state, getters, rootState) => {
-    const { url } = rootState.settings.netId1.rpc
+  configuredRelayers: (state, getters, rootState, rootGetters) => {
+    const { relayers = [] } = rootGetters['metamask/networkConfig']
 
-    return new Web3(url)
+    return relayers.map(({ name, hostname, weight }) => ({
+      hostname,
+      ensName: name,
+      stakeBalance: weight || 1
+    }))
   },
   jobs: (state, getters, rootState, rootGetters) => (type) => {
     const netId = rootGetters['metamask/netId']
@@ -203,7 +192,9 @@ export const actions = {
         hostname += '/'
       }
 
-      const url = `${window.location.protocol}//${hostname}`
+      // hosted relayers redirect http → https, and a redirected CORS preflight breaks POST /v1/tornadoWithdraw on a local http page
+      const isPlainHttpHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/$|\.onion\/$/.test(hostname)
+      const url = `${isPlainHttpHost ? 'http:' : 'https:'}//${hostname}`
       const response = await axios.get(`${url}status`, { timeout: 5000 }).catch(() => {
         throw new Error(this.app.i18n.t('canNotFetchStatusFromTheRelayer'))
       })
@@ -220,11 +211,6 @@ export const actions = {
 
       const validate = schema.getRelayerValidateFunction(netId)
 
-      // check rewardAccount === relayerAddress for TORN burn, custom relayer - exception
-      if (netId === 1 && relayerAddress && response.data.rewardAccount !== relayerAddress) {
-        throw new Error('The Relayer reward address must match registered address')
-      }
-
       const isValid = validate(response.data)
       if (!isValid) {
         console.error('askRelayerStatus', ensName, validate?.errors)
@@ -232,29 +218,8 @@ export const actions = {
         throw new Error(this.app.i18n.t('canNotFetchStatusFromTheRelayer'))
       }
 
-      const hasEnabledLightProxy = rootGetters['application/hasEnabledLightProxy']
-
-      const getIsUpdated = () => {
-        const relayerVersion = response.data.version
-
-        if (relayerVersion === '5.0.0') {
-          return true
-        }
-
-        const requiredMajor = hasEnabledLightProxy ? '5' : '4'
-        const { major, patch, prerelease } = parseSemanticVersion(relayerVersion)
-
-        const isUpdatedMajor = major === requiredMajor
-
-        if (isUpdatedMajor && prerelease) {
-          const minimalBeta = 11
-          const [betaVersion] = prerelease.split('.').slice(-1)
-          return Number(betaVersion) >= minimalBeta
-        }
-
-        const minimalPatch = 4
-        return isUpdatedMajor && Number(patch) >= minimalPatch
-      }
+      // Tornado tied the relayer major to the proxy type (v4 full proxy, v5 light proxy); Pulsechain Cash relayers are v5 for either
+      const getIsUpdated = () => parseSemanticVersion(response.data.version).major === '5'
 
       if (!getIsUpdated()) {
         throw new Error('Outdated version.')
@@ -267,7 +232,6 @@ export const actions = {
         name: ensName,
         relayerAddress,
         netId: response.data.netId,
-        ethPrices: response.data.ethPrices,
         address: response.data.rewardAccount,
         currentQueue: response.data.currentQueue,
         tornadoServiceFee: response.data.tornadoServiceFee
@@ -283,12 +247,9 @@ export const actions = {
     return result
   },
   async pickRandomRelayer({ rootGetters, commit, dispatch, getters }) {
-    const netId = rootGetters['metamask/netId']
-    const { ensSubdomainKey } = rootGetters['metamask/networkConfig']
-
     commit('SET_IS_LOADING_RELAYERS', true)
 
-    const registeredRelayers = await relayerRegisterService(getters.ethProvider).getRelayers(ensSubdomainKey)
+    const registeredRelayers = getters.configuredRelayers
 
     const requests = []
     for (const registeredRelayer of registeredRelayers) {
@@ -302,20 +263,12 @@ export const actions = {
     console.log('filtered statuses ', statuses)
 
     try {
-      const {
-        name,
-        realUrl,
-        address,
-        ethPrices,
-        stakeBalance,
-        tornadoServiceFee
-      } = pickWeightedRandomRelayer(statuses, netId)
+      const { name, realUrl, address, stakeBalance, tornadoServiceFee } = pickWeightedRandomRelayer(statuses)
 
       console.log('Selected relayer', name, tornadoServiceFee)
       commit('SET_SELECTED_RELAYER', {
         name,
         address,
-        ethPrices,
         url: realUrl,
         stakeBalance,
         tornadoServiceFee
@@ -326,19 +279,10 @@ export const actions = {
 
     commit('SET_IS_LOADING_RELAYERS', false)
   },
-  async getKnownRelayerData({ rootGetters, getters }, { relayerAddress, name }) {
-    const { ensSubdomainKey } = rootGetters['metamask/networkConfig']
-
-    const [validRelayer] = await relayerRegisterService(getters.ethProvider).getValidRelayers(
-      [{ relayerAddress, ensName: name.replace(`${ensSubdomainKey}.`, '') }],
-      ensSubdomainKey
-    )
-    console.warn('validRelayer', validRelayer)
-    return validRelayer
+  getKnownRelayerData({ getters }, { name }) {
+    return getters.configuredRelayers.find((relayer) => relayer.ensName === name)
   },
-  async getCustomRelayerData({ rootState, state, getters, rootGetters, dispatch }, { url, name }) {
-    const provider = getters.ethProvider.eth
-
+  getCustomRelayerData(_, { url, name }) {
     const PROTOCOL_REGEXP = /^(http(s?))/
     if (!PROTOCOL_REGEXP.test(url)) {
       if (url.endsWith('.onion')) {
@@ -350,29 +294,10 @@ export const actions = {
 
     const urlParser = new URL(url)
     urlParser.href = url
-    let ensName = name
-
-    if (urlParser.hostname.endsWith('.eth')) {
-      ensName = urlParser.hostname
-      let resolverInstance = await provider.ens.getResolver(ensName)
-
-      if (new BN(resolverInstance._address).isZero()) {
-        throw new Error('missingENSSubdomain')
-      }
-      resolverInstance = new provider.Contract(ENSABI, resolverInstance._address)
-
-      const ensNameHash = namehash.hash(ensName)
-      const hostname = await resolverInstance.methods.text(ensNameHash, 'url').call()
-
-      if (!hostname) {
-        throw new Error('canNotFetchStatusFromTheRelayer')
-      }
-      urlParser.host = hostname
-    }
 
     const hostname = urlParser.host
 
-    return { hostname, ensName, stakeBalance: 0 }
+    return { hostname, ensName: name, stakeBalance: 0 }
   },
   async getRelayerData({ state, dispatch }, { url, name }) {
     const knownRelayer = state.validRelayers.find((el) => el.name === name)
@@ -389,7 +314,7 @@ export const actions = {
     try {
       const relayerData = await dispatch('getRelayerData', { url, name })
 
-      const { error, isValid, realUrl, address, ethPrices, tornadoServiceFee } = await dispatch(
+      const { error, isValid, realUrl, address, tornadoServiceFee } = await dispatch(
         'askRelayerStatus',
         relayerData
       )
@@ -403,8 +328,7 @@ export const actions = {
         name,
         url: realUrl || '',
         address: address || '',
-        tornadoServiceFee: tornadoServiceFee || 0.0,
-        ethPrices: ethPrices || { torn: '1' }
+        tornadoServiceFee: tornadoServiceFee || 0.0
       }
     } catch (err) {
       return {

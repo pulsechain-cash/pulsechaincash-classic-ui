@@ -7,6 +7,7 @@ export * from './storeUtils'
 export * from './stringUtils'
 export * from './numberUtils'
 export * from './instanceUtils'
+export * from './appUrl'
 
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))

@@ -17,24 +17,8 @@ ajv.addKeyword('BN', {
   errors: true
 })
 
-function getRelayerValidateFunction(netId) {
-  switch (netId) {
-    case 56:
-      return ajv.getSchema('bscRelayer')
-    case 100:
-      return ajv.getSchema('xdaiRelayer')
-    case 137:
-      return ajv.getSchema('polygonRelayer')
-    case 43114:
-      return ajv.getSchema('avalancheRelayer')
-
-    case 10:
-    case 42161:
-      return ajv.getSchema('l2Relayer')
-
-    default:
-      return ajv.getSchema('defaultRelayer')
-  }
+function getRelayerValidateFunction() {
+  return ajv.getSchema('pulsechainRelayer')
 }
 
 export default {

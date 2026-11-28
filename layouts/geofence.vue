@@ -14,19 +14,16 @@
         <nuxt />
       </div>
     </section>
-    <Footer />
   </div>
 </template>
 
 <script>
 /* eslint-disable no-console */
 import Logo from '@/components/Logo'
-import Footer from '@/components/Footer'
 
 export default {
   components: {
-    Logo,
-    Footer
+    Logo
   }
 }
 </script>

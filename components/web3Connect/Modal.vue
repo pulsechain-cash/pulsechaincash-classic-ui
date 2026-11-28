@@ -11,21 +11,21 @@
       <div class="control">
         <button
           v-show="isGeneric"
-          class="button is-small is-background is-generic"
+          class="button is-small is-background is-browserWallet"
           @click="_web3Connect('generic')"
         >
-          {{ $t('otherWallet') }}
+          {{ $t('browserWallet') }}
         </button>
         <button v-show="!isMetamask" class="button is-small is-dark is-metamask" @click="onBoarding">
           Install Metamask
         </button>
         <button
           v-show="isMetamask"
-          class="button is-small is-background is-metamask"
+          class="button is-small is-background is-browserWallet"
           data-test="choose_metamask_option"
           @click="_web3Connect('metamask')"
         >
-          Metamask
+          {{ $t('browserWallet') }}
         </button>
         <button
           class="button is-small is-background is-walletConnect"

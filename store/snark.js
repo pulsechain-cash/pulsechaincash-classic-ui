@@ -1,13 +1,8 @@
 /* eslint-disable no-console */
-import Web3 from 'web3'
 import Jszip from 'jszip'
 import axios from 'axios'
-import ENS, { getEnsAddress } from '@ensdomains/ensjs'
 
 import { detectMob } from '@/utils'
-import networkConfig from '@/networkConfig'
-
-const { APP_ENS_NAME } = process.env
 
 const groth16 = require('websnark/src/groth16')
 const jszip = new Jszip()
@@ -16,11 +11,6 @@ function buildGroth16() {
   const isMobile = detectMob()
   const wasmMemory = isMobile ? 1000 : 2000
   return groth16({ wasmInitialMemory: wasmMemory })
-}
-
-function getEns() {
-  const provider = new Web3.providers.HttpProvider(networkConfig.netId1.rpcUrls.Infura.url)
-  return new ENS({ provider, ensAddress: getEnsAddress('1') })
 }
 
 async function getTornadoKeys(getProgress) {
@@ -35,57 +25,19 @@ async function getTornadoKeys(getProgress) {
   }
 }
 
-async function getIPFSIdFromENS(ensName) {
-  try {
-    const ens = getEns()
-
-    const ensInterface = await ens.name(ensName)
-    const { value } = await ensInterface.getContent(ensName)
-
-    const [, id] = value.split('://')
-    return id
-  } catch (err) {
-    throw new Error(err)
-  }
-}
-
-async function fetchFile({ url, name, getProgress, id, retryAttempt = 0 }) {
-  try {
-    const response = await axios.get(`${url}/${name}`, {
-      responseType: 'blob',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      onDownloadProgress: (progressEvent) => {
-        if (typeof getProgress === 'function') {
-          const progress = Math.round((progressEvent.loaded * 100) / 9626311)
-          getProgress(progress)
-        }
+function fetchFile({ url, name, getProgress }) {
+  return axios.get(`${url}/${name}`, {
+    responseType: 'blob',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    onDownloadProgress: (progressEvent) => {
+      if (typeof getProgress === 'function') {
+        const progress = Math.round((progressEvent.loaded * 100) / 9626311)
+        getProgress(progress)
       }
-    })
-
-    return response
-  } catch (err) {
-    if (!id) {
-      id = await getIPFSIdFromENS(APP_ENS_NAME)
     }
-    const knownResources = [
-      url,
-      `https://ipfs.io/ipfs/${id}`,
-      `https://dweb.link/ipfs/${id}`,
-      `https://gateway.pinata.cloud/ipfs/${id}`
-    ]
-
-    if (retryAttempt < knownResources.length) {
-      const fallbackUrl = knownResources[retryAttempt]
-      retryAttempt++
-
-      const response = await fetchFile({ name, getProgress, retryAttempt, id, url: fallbackUrl })
-
-      return response
-    }
-    throw err
-  }
+  })
 }
 /**
  * Function to download

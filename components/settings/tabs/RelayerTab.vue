@@ -44,18 +44,7 @@
         {{ hasErrorRelayer.msg }}
       </p>
     </div>
-    <eth-purchase
-      v-if="isEnabledEthPurchase"
-      v-model="ethToReceive"
-      :default-eth-to-receive="defaultEthToReceive"
-      @isValidEthToReceive="ethToReceiveErrorHandler"
-    />
-    <WithdrawTotal
-      :currency="currency"
-      withdraw-type="relayer"
-      :eth-to-receive="ethToReceiveToWei"
-      :service-fee="relayer.tornadoServiceFee"
-    />
+    <WithdrawTotal :currency="currency" withdraw-type="relayer" :service-fee="relayer.tornadoServiceFee" />
     <div class="buttons buttons__halfwidth mt-5">
       <b-button
         type="is-primary"
@@ -81,14 +70,11 @@
 
 <script>
 import { mapState, mapGetters, mapMutations } from 'vuex'
-import EthPurchase from '@/components/settings/EthPurchase'
 import WithdrawTotal from '@/components/withdraw/WithdrawTotal'
 import { debounce } from '@/utils'
-const { fromWei, toWei } = require('web3-utils')
 
 export default {
   components: {
-    EthPurchase,
     WithdrawTotal
   },
   inject: ['currency', 'save'],
@@ -98,23 +84,18 @@ export default {
       checkingRelayer: false,
       customRelayerUrl: '',
       hasErrorRelayer: { type: '', msg: '' },
-      isValidEthToReceive: true,
       isValidRelayer: true,
-      ethToReceive: 0.02,
       relayer: {
         name: 'custom',
         url: '',
         address: '',
-        tornadoServiceFee: 0.0,
-        ethPrices: {
-          torn: '1'
-        }
+        tornadoServiceFee: 0.0
       }
     }
   },
   computed: {
     ...mapGetters('token', ['toDecimals']),
-    ...mapGetters('metamask', ['networkConfig', 'nativeCurrency']),
+    ...mapGetters('metamask', ['networkConfig']),
     ...mapGetters('metamask', {
       networkCurrency: 'currency'
     }),
@@ -123,16 +104,6 @@ export default {
       defaultRelayer: (state) => state.selectedRelayer,
       relayers: (state) => state.validRelayers
     }),
-    ...mapState('application', {
-      ethToReceiveFromStore: (state) => Number(fromWei(state.ethToReceive)),
-      defaultEthToReceive: (state) => Number(fromWei(state.defaultEthToReceive))
-    }),
-    isEnabledEthPurchase() {
-      return this.currency.toLowerCase() !== this.nativeCurrency
-    },
-    ethToReceiveToWei() {
-      return toWei(this.ethToReceive.toString())
-    },
     isCustomRelayer() {
       return this.selectedRelayer === 'custom'
     },
@@ -146,7 +117,7 @@ export default {
       return this.selectedRelayer
     },
     isDisabledSave() {
-      return !this.isValidRelayer || this.hasErrorRelayer.type === 'is-warning' || !this.isValidEthToReceive
+      return !this.isValidRelayer || this.hasErrorRelayer.type === 'is-warning'
     }
   },
   watch: {
@@ -157,9 +128,6 @@ export default {
       immediate: true
     }
   },
-  created() {
-    this.setEthToReceive(this.ethToReceiveFromStore)
-  },
   mounted() {
     this.$root.$on('resetSettings', this.onReset)
   },
@@ -168,7 +136,6 @@ export default {
   },
   methods: {
     ...mapMutations('relayer', ['SET_SELECTED_RELAYER']),
-    ...mapMutations('application', ['SAVE_ETH_TO_RECEIVE']),
     getRelayerName({ name, tornadoServiceFee }) {
       return `${name} - ${tornadoServiceFee}%`
     },
@@ -227,14 +194,6 @@ export default {
       this.checkingRelayer = false
       this.isValidRelayer = isValid
     },
-    ethToReceiveErrorHandler(value) {
-      this.isValidEthToReceive = value
-    },
-    setEthToReceive(ethToReceive) {
-      if (this.isEnabledEthPurchase) {
-        this.ethToReceive = ethToReceive
-      }
-    },
     setRelayer(relayer) {
       this.relayer = relayer
       this.selectedRelayer = relayer.name
@@ -248,17 +207,9 @@ export default {
       this.isValidRelayer = true
 
       this.setRelayer(this.defaultRelayer)
-      this.setEthToReceive(this.defaultEthToReceive)
     },
     onSave() {
       this.SET_SELECTED_RELAYER(this.relayer)
-
-      if (this.isEnabledEthPurchase) {
-        this.SAVE_ETH_TO_RECEIVE({
-          ethToReceive: this.ethToReceiveToWei
-        })
-      }
-
       this.save()
     }
   }

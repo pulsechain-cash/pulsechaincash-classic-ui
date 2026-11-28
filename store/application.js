@@ -3,13 +3,11 @@
 import Web3 from 'web3'
 
 import networkConfig from '@/networkConfig'
-import { cachedEventsLength, eventsType } from '@/constants'
+import { cachedEventsLength, eventsType, BLOCK_RANGE_PER_REQUEST } from '@/constants'
 
-import MulticallABI from '@/abis/Multicall.json'
 import InstanceABI from '@/abis/Instance.abi.json'
 import TornadoProxyABI from '@/abis/TornadoProxy.abi.json'
 
-import { ACTION, ACTION_GAS } from '@/constants/variables'
 import { graph, treesInterface, EventsFactory } from '@/services'
 
 import {
@@ -58,11 +56,9 @@ const state = () => {
     notes: {},
     statistic: defaultStatistics,
     ip: {},
-    selectedInstance: { currency: 'eth', amount: 0.1 },
-    selectedStatistic: { currency: 'eth', amount: 0.1 },
+    selectedInstance: { currency: 'pls', amount: 1000000 },
+    selectedStatistic: { currency: 'pls', amount: 1000000 },
     withdrawType: 'relayer',
-    ethToReceive: '20000000000000000',
-    defaultEthToReceive: '20000000000000000',
     withdrawNote: ''
   }
 }
@@ -96,12 +92,6 @@ const mutations = {
   SET_WITHDRAW_TYPE(state, { withdrawType }) {
     this._vm.$set(state, 'withdrawType', withdrawType)
   },
-  SAVE_ETH_TO_RECEIVE(state, { ethToReceive }) {
-    this._vm.$set(state, 'ethToReceive', ethToReceive)
-  },
-  SAVE_DEFAULT_ETH_TO_RECEIVE(state, { ethToReceive }) {
-    this._vm.$set(state, 'defaultEthToReceive', ethToReceive)
-  },
   SET_WITHDRAW_NOTE(state, withdrawNote) {
     state.withdrawNote = withdrawNote
   }
@@ -120,112 +110,23 @@ const getters = {
     const web3 = new Web3(url)
     return new web3.eth.Contract(InstanceABI, address)
   },
-  multicallContract: (state, getters, rootState) => ({ netId }) => {
-    const config = networkConfig[`netId${netId}`]
-    const { url } = rootState.settings[`netId${netId}`].rpc
-    const web3 = new Web3(url)
-    return new web3.eth.Contract(MulticallABI, config.multicall)
-  },
   tornadoProxyContract: (state, getters, rootState) => ({ netId }) => {
-    const {
-      'tornado-proxy.contract.tornadocash.eth': tornadoProxy,
-      'tornado-router.contract.tornadocash.eth': tornadoRouter,
-      'tornado-proxy-light.contract.tornadocash.eth': tornadoProxyLight
-    } = networkConfig[`netId${netId}`]
-
-    const proxyContract = tornadoRouter || tornadoProxy || tornadoProxyLight
+    const { routerContract } = networkConfig[`netId${netId}`]
     const { url } = rootState.settings[`netId${netId}`].rpc
     const web3 = new Web3(url)
-    return new web3.eth.Contract(TornadoProxyABI, proxyContract)
+    return new web3.eth.Contract(TornadoProxyABI, routerContract)
   },
   currentContract: (state, getters) => (params) => {
     return getters.tornadoProxyContract(params)
   },
-  withdrawGas: (state, getters) => {
-    let action = ACTION.WITHDRAW_WITH_EXTRA
-
-    if (getters.hasEnabledLightProxy) {
-      action = ACTION.WITHDRAW
-    }
-
-    if (getters.isOptimismConnected) {
-      action = ACTION.OP_WITHDRAW
-    }
-
-    if (getters.isArbitrumConnected) {
-      action = ACTION.ARB_WITHDRAW
-    }
-
-    return ACTION_GAS[action]
-  },
-  networkFee: (state, getters, rootState, rootGetters) => {
-    const gasPrice = rootGetters['gasPrices/gasPrice']
-
-    const networkFee = toBN(gasPrice).mul(toBN(getters.withdrawGas))
-
-    if (getters.isOptimismConnected) {
-      const l1Fee = rootGetters['gasPrices/l1Fee']
-      return networkFee.add(toBN(l1Fee))
-    }
-
-    return networkFee
-  },
   relayerFee: (state, getters, rootState, rootGetters) => {
-    const { currency, amount } = rootState.application.selectedStatistic
-    const { decimals } = rootGetters['metamask/networkConfig'].tokens[currency]
-    const nativeCurrency = rootGetters['metamask/nativeCurrency']
+    const { amount } = rootState.application.selectedStatistic
     const total = toBN(rootGetters['token/fromDecimals'](amount.toString()))
     const fee = rootState.relayer.selectedRelayer.tornadoServiceFee
     const decimalsPoint = decimalPlaces(fee)
     const roundDecimal = 10 ** decimalsPoint
     const aroundFee = toBN(parseInt(fee * roundDecimal, 10))
-    const tornadoServiceFee = total.mul(aroundFee).div(toBN(roundDecimal * 100))
-    const ethFee = getters.networkFee
-    switch (currency) {
-      case nativeCurrency: {
-        return ethFee.add(tornadoServiceFee)
-      }
-      default: {
-        const tokenFee = ethFee.mul(toBN(10 ** decimals)).div(toBN(rootState.price.prices[currency]))
-        return tokenFee.add(tornadoServiceFee)
-      }
-    }
-  },
-  ethToReceiveInToken: (state, getters, rootState, rootGetters) => {
-    const { currency } = rootState.application.selectedStatistic
-    const { decimals } = rootGetters['metamask/networkConfig'].tokens[currency]
-    const price = rootState.price.prices[currency]
-    const ethToReceive = toBN(state.ethToReceive)
-    return ethToReceive.mul(toBN(10 ** decimals)).div(toBN(price))
-  },
-  isNotEnoughTokens: (state, getters, rootState, rootGetters) => {
-    const { amount, currency } = rootState.application.selectedStatistic
-    let total = toBN(rootGetters['token/fromDecimals'](amount.toString()))
-
-    if (state.withdrawType === 'relayer') {
-      const relayerFee = getters.relayerFee
-      const nativeCurrency = rootGetters['metamask/nativeCurrency']
-
-      if (currency === nativeCurrency) {
-        total = total.sub(relayerFee)
-      } else {
-        const ethToReceiveInToken = getters.ethToReceiveInToken
-        total = total.sub(relayerFee).sub(ethToReceiveInToken)
-      }
-    }
-
-    return total.isNeg()
-  },
-  maxEthToReceive: (state, getters, rootState, rootGetters) => {
-    const { currency, amount } = rootState.application.selectedStatistic
-    const { decimals } = rootGetters['metamask/networkConfig'].tokens[currency]
-    const total = toBN(rootGetters['token/fromDecimals'](amount.toString()))
-    const price = rootState.price.prices[currency]
-    const relayerFee = getters.relayerFee
-    return total
-      .sub(relayerFee)
-      .mul(toBN(price))
-      .div(toBN(10 ** decimals))
+    return total.mul(aroundFee).div(toBN(roundDecimal * 100))
   },
   selectedCurrency: (state, getters, rootState, rootGetters) => {
     const tokens = rootGetters['metamask/networkConfig'].tokens
@@ -241,17 +142,6 @@ const getters = {
   latestDeposits: (state) => {
     const { currency, amount } = state.selectedStatistic
     return state.statistic[currency][amount].latestDeposits
-  },
-  hasEnabledLightProxy: (state, getters, rootState, rootGetters) => {
-    return Boolean(rootGetters['metamask/networkConfig']['tornado-proxy-light.contract.tornadocash.eth'])
-  },
-  isOptimismConnected: (state, getters, rootState, rootGetters) => {
-    const netId = rootGetters['metamask/netId']
-    return Number(netId) === 10
-  },
-  isArbitrumConnected: (state, getters, rootState, rootGetters) => {
-    const netId = rootGetters['metamask/netId']
-    return Number(netId) === 42161
   }
 }
 
@@ -443,9 +333,7 @@ const actions = {
       let cachedEvents = await dispatch('getEncryptedEventsFromDb', { netId })
 
       const networksWithCache = {
-        1: cachedEventsLength.mainnet.ENCRYPTED_NOTES,
-        5: cachedEventsLength.goerli.ENCRYPTED_NOTES,
-        56: cachedEventsLength.bsc.ENCRYPTED_NOTES
+        369: cachedEventsLength.pulsechain.ENCRYPTED_NOTES
       }
 
       const LENGTH_CACHE = networksWithCache[Number(netId)]
@@ -484,9 +372,7 @@ const actions = {
 
       let blockRange = blockDifference > divisor ? blockDifference / divisor : blockDifference
 
-      if (Number(netId) === 56) {
-        blockRange = 4950
-      }
+      blockRange = Math.min(blockRange, BLOCK_RANGE_PER_REQUEST)
 
       let numberParts = blockDifference === 0 ? 1 : Math.ceil(blockDifference / blockRange)
       const part = Math.ceil(blockDifference / numberParts)
@@ -702,23 +588,15 @@ const actions = {
     const { pathElements, pathIndices } = tree.path(leafIndex)
     console.log('pathElements, pathIndices', pathElements, pathIndices)
 
-    const nativeCurrency = rootGetters['metamask/nativeCurrency']
     const withdrawType = state.withdrawType
 
     let relayer = BigInt(recipient)
     let fee = BigInt(0)
-    let refund = BigInt(0)
+    const refund = BigInt(0)
 
     if (withdrawType === 'relayer') {
-      let totalRelayerFee = getters.relayerFee
       relayer = BigInt(rootState.relayer.selectedRelayer.address)
-
-      if (note.currency !== nativeCurrency) {
-        refund = BigInt(state.ethToReceive.toString())
-        totalRelayerFee = totalRelayerFee.add(getters.ethToReceiveInToken)
-      }
-
-      fee = BigInt(totalRelayerFee.toString())
+      fee = BigInt(getters.relayerFee.toString())
     }
 
     const input = {
@@ -887,6 +765,7 @@ const actions = {
 
         return {
           isSpent,
+          commitmentHex: note.commitmentHex,
           depositsPast,
           timestamp: lastEvent.timestamp,
           leafIndex: lastEvent.leafIndex,
@@ -945,21 +824,6 @@ const actions = {
       console.error(`Method loadWithdrawalData has error: ${e}`)
     }
   },
-  calculateEthToReceive({ commit, state, rootGetters }, { currency }) {
-    const gasLimit = rootGetters['metamask/networkConfig'].tokens[currency].gasLimit
-    const gasPrice = toBN(rootGetters['gasPrices/gasPrice'])
-
-    const ethToReceive = gasPrice
-      .mul(toBN(gasLimit))
-      .mul(toBN(2))
-      .toString()
-    return ethToReceive
-  },
-  async setDefaultEthToReceive({ dispatch, commit }, { currency }) {
-    const ethToReceive = await dispatch('calculateEthToReceive', { currency })
-    commit('SAVE_ETH_TO_RECEIVE', { ethToReceive })
-    commit('SAVE_DEFAULT_ETH_TO_RECEIVE', { ethToReceive })
-  },
   setNativeCurrency({ commit }, { netId }) {
     const currency = networkConfig[`netId${netId}`].nativeCurrency
     const amounts = Object.keys(networkConfig[`netId${netId}`].tokens[currency].instanceAddress)
@@ -967,18 +831,6 @@ const actions = {
 
     commit('SET_SELECTED_INSTANCE', { currency, amount })
     commit('SET_SELECTED_STATISTIC', { currency, amount })
-  },
-  async aggregateMulticall({ rootGetters, getters }, { params }) {
-    try {
-      const netId = rootGetters['metamask/netId']
-      const multicallContract = getters.multicallContract({ netId })
-
-      const result = await multicallContract.methods.aggregate(params).call()
-
-      return result.returnData
-    } catch (err) {
-      console.log('err', err.message)
-    }
   }
 }
 export default {

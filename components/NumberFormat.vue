@@ -4,6 +4,7 @@
 
 <script>
 import { ROUNDING_PRECISION } from '@/constants'
+import { formatAmount } from '@/utils'
 
 export default {
   props: {
@@ -15,11 +16,7 @@ export default {
       type: Object,
       default: () => {
         return {
-          average: true,
-          mantissa: 5,
-          trimMantissa: true,
-          totalLength: 5,
-          lowPrecision: false
+          mantissa: 5
         }
       }
     }
@@ -50,7 +47,7 @@ export default {
         this.num = '~0.0001'
         return
       }
-      this.num = this.$numbro(this.value).format(this.format)
+      this.num = formatAmount(this.value, this.format.mantissa)
     }
   }
 }
